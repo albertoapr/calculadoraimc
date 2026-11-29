@@ -10,7 +10,7 @@ type WhatsAppSessionStart = {
   error?: string
 }
 type LoginStatus = {
-  role?: LoginRole
+  role?: LoginRole | 'person'
   authenticated?: boolean
   expired?: boolean
   confirmed?: boolean

@@ -2,7 +2,8 @@ import { useCityCatalog } from './useCityCatalog'
 import { listAcademies, type Academy } from '../services/academiesService'
 import { useCustomerSignup } from './useCustomerSignup'
 import { useTrainerSignup } from './useTrainerSignup'
-import { isValidBirthDate } from '../utils/validation'
+import { isValidBirthDate, isValidEmail, normalizeEmail } from '../utils/validation'
+import { usePersonPhone } from './usePersonPhone'
 import { useAuthentication } from './useAuthentication'
 import { loadCustomerProfile, loadTrainerSession, switchProfileSession } from '../services/authenticationService'
 import { ApiError } from '../services/http/apiClient'
@@ -390,6 +391,7 @@ export function useFitpesoApp() {
     continueLoginIdentifier,
     returnToLoginIdentifier,
     submitIdentityLogin,
+    startEmailLogin,
     pollEmailLogin,
     closeCustomerLogin,
     finishEmailLoginFromLink,
@@ -411,6 +413,13 @@ export function useFitpesoApp() {
     },
     renderGoogleButton,
     beginCustomerSignup: (contact) => openCustomerSignupFromLogin(contact),
+    applyPersonSession: async token => {
+      const account = await loadPersonAccount(token)
+      applyPersonAccount(token, account, true)
+      showCustomerLogin.value = false
+      showCustomerSignup.value = false
+      viewMode.value = 'person-profiles'
+    },
     goHome,
     returnToRequestFormAfterLogin,
     replaceUrl: (url) => router.replace(url),
@@ -806,21 +815,8 @@ export function useFitpesoApp() {
           return
         }
       }
-      if (googleProfileTarget.value === 'customer') {
-        try {
-          const part = response.credential.split('.')[1]
-          const bytes = Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')), char => char.charCodeAt(0))
-          const claims = JSON.parse(new TextDecoder().decode(bytes)) as { name?: string; email?: string; picture?: string }
-          signupGoogleCredential.value = response.credential
-          customerForm.name = claims.name?.trim() ?? ''
-          customerForm.email = claims.email?.trim().toLowerCase() ?? ''
-          try { const url = new URL(claims.picture ?? ''); signupGooglePhotoUrl.value = url.protocol === 'https:' && (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com')) ? url.href : '' } catch { signupGooglePhotoUrl.value = '' }
-          customerStatus.value = 'Conta Google selecionada. Confirme seu WhatsApp para continuar.'
-        } catch { customerStatus.value = 'Não foi possível ler os dados do Google. Tente novamente.' }
-        return
-      }
     }
-    if (googleProfileTarget.value === 'client') {
+    if (googleProfileTarget.value === 'client' || googleProfileTarget.value === 'customer') {
       customerLoginError.value = ''
       customerLoginStatus.value = 'Validando sua conta e buscando seu cadastro…'
       googleProfileStatus.value = ''
@@ -833,6 +829,7 @@ export function useFitpesoApp() {
         googleProfileStatus.value =
           'Cadastro carregado. Confira a disponibilidade e os dados antes de enviar.'
         showCustomerLogin.value = false
+        showCustomerSignup.value = false
         await returnToRequestFormAfterLogin()
       } catch (error) {
         try {
@@ -840,50 +837,11 @@ export function useFitpesoApp() {
         } catch {
           /* Storage pode estar desativado. */
         }
-        if (error instanceof ApiError && error.status === 404) {
-          // Google já validou a identidade; um cadastro novo ainda exige dados
-          // complementares e confirmação do WhatsApp.
-          try {
-            const part = response.credential.split('.')[1]
-            if (part) {
-              const bytes = Uint8Array.from(
-                atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')),
-                (char) => char.charCodeAt(0),
-              )
-              const claims = JSON.parse(new TextDecoder().decode(bytes)) as { email?: string; name?: string; picture?: string }
-              if (typeof claims.name === 'string') customerForm.name = claims.name.trim()
-              if (typeof claims.email === 'string' && claims.email.trim()) {
-                const email = claims.email.trim().toLowerCase()
-                customerForm.whatsapp = ''
-                openCustomerSignupFromLogin(email)
-                signupGoogleCredential.value = response.credential
-                signupGooglePhotoUrl.value = (() => {
-                  try {
-                    const url = new URL(claims.picture ?? '')
-                    return url.protocol === 'https:' &&
-                      (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com')) &&
-                      !url.username && !url.password ? url.href : ''
-                  } catch { return '' }
-                })()
-                customerStatus.value =
-                  'Confirme seu WhatsApp para vincular a conta Google e continuar o cadastro.'
-                await nextTick()
-                document.getElementById('customer-name')?.focus()
-                return
-              }
-            }
-          } catch {
-            // Não confiar em dados malformados no preenchimento do formulário.
-          }
-          customerLoginError.value =
-            'Não foi possível ler os dados do Google. Tente novamente ou informe seu e-mail.'
-          customerLoginStatus.value = ''
-          return
-        }
         customerLoginError.value =
           error instanceof Error ? error.message : 'Não foi possível entrar com o Google.'
         customerLoginStatus.value = ''
         googleProfileStatus.value = customerLoginError.value
+        customerStatus.value = customerLoginError.value
       }
       return
     }
@@ -970,6 +928,7 @@ export function useFitpesoApp() {
   )
 
   function logout() {
+    personPhone.cancel()
     personAccount.value = null
     personSessionToken = ''
     personReferral = ''
@@ -1246,7 +1205,11 @@ export function useFitpesoApp() {
     clearPendingWhatsAppLogin()
     const identifier = contact.trim()
     stopCustomerVerification()
-    signupContact.value = identifier.includes('@') ? '' : identifier
+    signupContact.value = identifier.includes('@') ? identifier : ''
+    loginIdentifier.value = signupContact.value
+    emailLoginPending.value = false
+    emailLoginError.value = ''
+    emailLoginSessionToken.value = ''
     signupStep.value = 1
     customerForm.whatsapp = ''
     customerForm.email = identifier.includes('@') ? identifier : ''
@@ -1269,6 +1232,28 @@ export function useFitpesoApp() {
       menu.open = false
   }
 
+  async function continuePersonEmailSignup() {
+    const email = normalizeEmail(signupContact.value)
+    if (!isValidEmail(email)) { emailLoginError.value = 'Informe um e-mail válido.'; return }
+    loginIdentifier.value = email
+    loginIdentifierKind.value = 'email'
+    await startEmailLogin()
+  }
+  function resetPersonEmailSignup() {
+    stopEmailLoginPoll()
+    emailLoginPending.value = false
+    emailLoginError.value = ''
+    emailLoginSessionToken.value = ''
+  }
+  const personPhone = usePersonPhone({
+    getToken: () => personSessionToken,
+    getName: () => personAccount.value?.name ?? '',
+    onVerified: async role => {
+      await refreshPersonAccount()
+      if (!personAccount.value?.whatsapp) throw new Error('Não foi possível confirmar o vínculo do WhatsApp.')
+      await activatePersonProfile(role)
+    },
+  })
   async function enterRoute(screen: AppScreen) {
     if (screen === 'person-profiles') {
       await openPersonProfiles(false)
@@ -1370,6 +1355,10 @@ export function useFitpesoApp() {
   }
   async function activatePersonProfile(role: 'CLIENTE' | 'PERSONAL') {
     if (personProfilesBusy.value || !personSessionToken || !personAccount.value) return
+    if (!selectableProfiles.value.some(p => p.tipo === role) && !personAccount.value.whatsapp) {
+      personPhone.open(role)
+      return
+    }
     personProfilesBusy.value = true
     personProfilesError.value = ''
     try {
@@ -1468,6 +1457,9 @@ export function useFitpesoApp() {
 
   return {
     personAccount,
+    personPhone,
+    continuePersonEmailSignup,
+    resetPersonEmailSignup,
     personProfilesBusy,
     personProfilesError,
     openPersonProfiles,

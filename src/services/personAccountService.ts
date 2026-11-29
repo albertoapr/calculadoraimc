@@ -33,3 +33,8 @@ export async function preparePersonTrainer(token: string) {
   if (!response.ok || !response.body.started || !sessionToken || !whatsapp || !name || !expiresAt) throw apiError(response, 'Não foi possível iniciar o perfil profissional.')
   return { sessionToken, whatsapp, name, expiresAt }
 }
+
+export async function attachPersonPhone(token: string, payload: { code: string; sessionToken: string; name: string }, signal?: AbortSignal) {
+  const response = await requestApi<{ verified?: boolean; error?: string }>('/api/auth/person-attach-phone', { method: 'POST', token, body: payload, signal })
+  if (!response.ok || !response.body.verified) throw apiError(response, 'Não foi possível vincular seu WhatsApp.')
+}
