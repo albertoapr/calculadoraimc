@@ -66,16 +66,16 @@ Regra: o endereço inicial é gerado automaticamente, mas o profissional pode pe
 
 | ID | Tarefa | Status |
 |---|---|---|
-| 5.1 | Dados pessoais: nome, foto, sexo e nascimento | Pendente |
-| 5.2 | Contatos: WhatsApp, e-mail e Instagram | Pendente |
-| 5.3 | Dados profissionais: CREF, formação e especializações | Pendente |
-| 5.4 | Locais: cidades e academias | Pendente |
-| 5.5 | Sobre mim | Pendente |
-| 5.6 | Forma de trabalho | Pendente |
-| 5.7 | Valores | Pendente |
-| 5.8 | Minha página: capa, subtítulo e endereço | Pendente |
-| 5.9 | Indicações | Pendente |
-| 5.10 | Gerenciar conta | Pendente |
+| 5.1 | Dados pessoais: nome, foto, sexo e nascimento | Implementado |
+| 5.2 | Contatos: WhatsApp, e-mail e Instagram | Implementado |
+| 5.3 | Dados profissionais: CREF, formação e especializações | Implementado |
+| 5.4 | Locais: cidades e academias | Implementado |
+| 5.5 | Sobre mim | Implementado |
+| 5.6 | Forma de trabalho | Implementado |
+| 5.7 | Valores | Implementado |
+| 5.8 | Minha página: capa, subtítulo e endereço | Implementado |
+| 5.9 | Indicações | Implementado |
+| 5.10 | Gerenciar conta | Implementado |
 
 ## Etapa 6 — Indicador de perfil completo
 
@@ -186,3 +186,7 @@ Inscreva-se passa a registrar a pessoa (nome, WhatsApp confirmado, e-mail opcion
 ## Revisão aprovada — e-mail ou Google antes do WhatsApp
 
 A inscrição inicial passa a exigir somente e-mail confirmado por link ou credencial Google validada no backend. Não há exigência de telefone, nome, sexo ou altura antes de escolher um perfil. A pessoa pode ficar sem perfis e retornar posteriormente. Ao adicionar CLIENTE ou PERSONAL, exige WhatsApp comprovado pela Beta e nome válido; um telefone previamente vinculado pode ser reutilizado. O vínculo usa sessão autenticada de pessoa e prova de telefone de navegador, com transação e rejeição de titulares conflitantes. Links de e-mail respeitam o ambiente. O perfil ADMIN continua restrito à concessão administrativa. Validar Google, e-mail, Beta e usuários legados em develop antes de publicar.
+
+## Histórico — etapa 5, Meu cadastro progressivo
+
+Meu cadastro do PERSONAL organizado em dez seções sanfonadas, reutilizando RequestAccordionItem e as cores dos temas claro/escuro. Campos existentes de formação/especializações, CREF, cidades, academias, apresentação, metodologia, preços, capa, subtítulo e slug foram separados. Oito seções têm salvamento individual: o frontend consulta o perfil persistido antes de montar o payload completo exigido pela API legada, aplica somente o rascunho da seção escolhida e preserva os demais rascunhos locais. Fotos continuam com upload separado. Indicações mantém código/link e compartilhamento; Gerenciar conta mantém os controles existentes. O formulário de cliente continua com salvamento único. Não altera habilitação/CREF obrigatório, estrutura de dados nem regras de exclusão. A API ainda valida o perfil completo e não possui PATCH por seção; concorrência entre consulta e gravação e validações de dados legados permanecem pontos de revisão. Teste de isolamento de rascunhos acrescentado, ainda não executado. Edição da pessoa sem perfil, listagem dos indicados, percentual de preenchimento e melhorias da página pública continuam pendentes. Validar build e interface antes de promover para main.

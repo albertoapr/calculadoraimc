@@ -1149,9 +1149,13 @@ export function useFitpesoApp() {
   }
 
   function applyTrainerSession(profile: TrainerAccountProfile) {
-    pessoaId.value = profile.identity?.pessoaId ?? ''
-    availableProfiles.value = profile.identity?.usuarios ?? []
-    identityStatus.value = profile.identityStatus ?? ''
+    // Profile edits may return only the refreshed professional fields, without identity metadata.
+    // Preserve the already authenticated identity for the same trainer only.
+    if (profile.identity || trainerSignedInId.value !== profile.trainerId || profile.identityStatus) {
+      pessoaId.value = profile.identity?.pessoaId ?? ''
+      availableProfiles.value = profile.identity?.usuarios ?? []
+      identityStatus.value = profile.identityStatus ?? ''
+    }
     activeRole.value = 'PERSONAL'
     trainerSignedInId.value = profile.trainerId
     trainerSignedInName.value = profile.name

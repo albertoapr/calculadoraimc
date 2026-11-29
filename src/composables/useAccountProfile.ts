@@ -93,20 +93,21 @@ export function useAccountProfile(options: AccountProfileOptions) {
   }
 
   async function openMyProfile() {
+    const currentGeneration = ++generation
     const type: AccountProfileType = options.isTrainer() ? 'trainer' : 'customer'
     editingProfileType.value = type
+    editingProfileSaving.value = false
     editingProfileStatus.value = ''
     editingProfileLoading.value = true
     editingProfileReady.value = false
     options.openView()
     await nextTick()
     window.scrollTo(0, 0)
-    const currentGeneration = generation
     try {
       const token = options.getToken(type)
       if (!token) throw new Error('Entre na sua conta para consultar o cadastro.')
       const profile = await loadAccountProfile(type, token)
-      if (generation !== currentGeneration || !options.isViewOpen()) return
+      if (generation !== currentGeneration || !options.isViewOpen() || options.getToken(type) !== token) return
       applyProfileForEditing(profile)
       editingProfileReady.value = true
       editingProfileStatus.value = ''

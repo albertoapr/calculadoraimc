@@ -42,6 +42,10 @@ const expandedSection = ref<string | null>(null)
 const lastSaveSection = ref<TrainerProfileSection | null>(null)
 function toggleProfileSection(section: string) {
   if (editingProfileSaving.value) return
+  if (lastSaveSection.value && lastSaveSection.value !== section) {
+    lastSaveSection.value = null
+    editingProfileStatus.value = ''
+  }
   expandedSection.value = expandedSection.value === section ? null : section
 }
 async function saveSection(section: TrainerProfileSection) {
@@ -78,7 +82,14 @@ function removeProfileCity(city: string) {
   }
   editingProfile.cities = editingProfile.cities.filter(value => value !== city)
 }
-const manageOpen = ref(false)
+const customerManageOpen = ref(false)
+const manageOpen = computed({
+  get: () => isTrainer.value ? expandedSection.value === 'manage' : customerManageOpen.value,
+  set: (open: boolean) => {
+    if (isTrainer.value) expandedSection.value = open ? 'manage' : null
+    else customerManageOpen.value = open
+  },
+})
 const manageBusy = ref(false)
 const manageStatus = ref('')
 const manageAction = ref<'deactivate' | 'request-deletion' | ''>('')
@@ -196,7 +207,7 @@ async function shareTrainerReferral() {
 
 <template>
   <section class="customer-signup" aria-labelledby="page-title">
-    <p class="intro">Consulte e atualize as informações do seu cadastro.</p>
+    <p class="intro">{{ isTrainer ? 'Abra uma seção para atualizar seu perfil. Salve as alterações de cada seção separadamente.' : 'Consulte e atualize as informações do seu cadastro.' }}</p>
     <p v-if="editingProfileLoading" class="status" role="status">Carregando seu cadastro…</p>
     <form v-else-if="editingProfileReady" class="form contact-fields" :class="{ 'trainer-profile-form': isTrainer }" @submit.prevent="!isTrainer && saveMyProfile()">
       <ProfileAccordionSection :enabled="isTrainer" section="personal" title="Dados pessoais" :preview="editingProfile.name" :open="expandedSection === 'personal'" :busy="editingProfileSaving" @toggle="toggleProfileSection('personal')">
@@ -427,7 +438,7 @@ async function shareTrainerReferral() {
     </form>
     <RequestAccordionItem v-if="editingProfileReady && !editingProfileLoading" :open="manageOpen">
       <template #header>
-        <button type="button" class="request-accordion-toggle" :aria-expanded="manageOpen" aria-controls="manage-account-panel" @click="manageOpen = !manageOpen">
+        <button type="button" class="request-accordion-toggle"  :aria-expanded="manageOpen" aria-controls="manage-account-panel" :disabled="editingProfileSaving || manageBusy" @click="manageOpen = !manageOpen">
           <span class="request-accordion-title">Gerenciar conta</span><span class="request-accordion-preview"></span><span class="request-accordion-chevron" aria-hidden="true"></span>
         </button>
       </template>
@@ -445,14 +456,13 @@ async function shareTrainerReferral() {
         <p v-if="manageStatus" role="status" aria-live="polite">{{ manageStatus }}</p>
       </div>
     </RequestAccordionItem>
-    <p v-if="editingProfileStatus && (!isTrainer || !lastSaveSection || !editingProfileReady)" class="status" role="status" aria-live="polite">
+    <p v-if="editingProfileStatus && (!isTrainer || !lastSaveSection || !editingProfileReady || expandedSection !== lastSaveSection)" class="status" role="status" aria-live="polite">
       {{ editingProfileStatus }}
     </p>
   </section>
 </template>
 
 <style scoped>
-.manage-account-header { display: flex; justify-content: space-between; width: 100%; padding: 14px; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .manage-account-panel, .manage-account-confirm { display: grid; gap: 10px; padding: 12px; }
 .manage-account-panel p { margin: 0; }
 .account-danger { color: #d13b3b; border-color: currentColor; }

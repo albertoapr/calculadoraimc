@@ -138,9 +138,47 @@ test('account profile loads and saves customer and trainer data outside the app 
         cref: '123-G/RJ',
         slug: 'joao-lima',
         academias: ['Academia Central'],
-        academyIds: [], cities: ['Mesquita', 'Nilópolis'], tagline: '', aboutMe: '', education: '', workingMethod: '', pricing: '',
+        academyIds: [], cities: ['Mesquita'], tagline: '', aboutMe: '', education: '', workingMethod: '', pricing: '',
       })
       assert.equal(applied?.trainerId, 'trainer-1')
+    })
+
+    await t.test('saving a trainer section uses persisted values for other sections and preserves their unsaved drafts', async () => {
+      const saved: TrainerAccountProfile = {
+        trainerId: 'trainer-2', city: 'Mesquita', cities: ['Mesquita'], academyIds: [],
+        name: 'João Lima', whatsapp: '5521977776666', email: 'joao@example.com',
+        instagram: '@joao.personal', cref: '123-G/RJ', slug: 'joao-lima', academias: [],
+        education: 'Educação Física', pricing: 'R$ 80 por aula', aboutMe: 'Descrição original',
+      }
+      let persisted = { ...saved }
+      globalThis.fetch = async (url, init) => {
+        if (String(url) === '/amplify_outputs.json') return Response.json({ custom: { imcApi: { endpoint: 'https://api.test' } } })
+        calls.push({ url: String(url), init })
+        if (String(url).endsWith('/update-profile')) persisted = { ...persisted, ...JSON.parse(String(init?.body)) }
+        return Response.json({ authenticated: true, profile: persisted })
+      }
+      const account = useAccountProfile({
+        isTrainer: () => true, getToken: () => 'trainer-token', openView: () => {},
+        isViewOpen: () => true, applyCustomerProfile: () => {}, applyTrainerSession: () => {},
+        afterCustomerSave: async () => {},
+      })
+      await account.openMyProfile()
+      account.editingProfile.aboutMe = 'Nova apresentação'
+      account.editingProfile.pricing = 'R$ 120 por aula'
+      account.editingProfile.instagram = 'rascunho inválido'
+      // Another session saved a price after this form was loaded.
+      persisted.pricing = 'R$ 90 por aula'
+      await account.saveTrainerSection('about')
+      const payload = JSON.parse(String(calls.at(-1)?.init?.body))
+      assert.equal(payload.aboutMe, 'Nova apresentação')
+      assert.equal(payload.pricing, 'R$ 90 por aula')
+      assert.equal(payload.instagram, '@joao.personal')
+      assert.equal(account.editingProfile.pricing, 'R$ 120 por aula')
+      assert.equal(account.editingProfile.instagram, 'rascunho inválido')
+      assert.equal(account.editingProfileStatus.value, 'Seção salva com sucesso.')
+      await account.saveTrainerSection('pricing')
+      assert.equal(persisted.pricing, 'R$ 120 por aula')
+      assert.equal(persisted.aboutMe, 'Nova apresentação')
     })
   } finally {
     globalThis.fetch = originalFetch
