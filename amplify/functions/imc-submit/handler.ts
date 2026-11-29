@@ -1835,7 +1835,12 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
     if (removedCities.length) {
       // Preserve existing requests/proposals and appointments. Check all open proposals
       // conservatively because proposal items do not carry the city.
-      const checks = [
+      const checks: Array<{
+        table: string | undefined
+        filter: string
+        values: Record<string, AttributeValue>
+        names?: Record<string, string>
+      }> = [
         { table: process.env.FITPESO_USER_REQUESTS_TABLE, filter: 'contains(selectedTrainerIds, :id) AND lifecycle = :open AND validUntil > :now', values: { ':id': { S: auth.profile!.trainerId }, ':open': { S: 'OPEN' }, ':now': { N: String(Math.floor(Date.now() / 1000)) } } },
         { table: process.env.FITPESO_PROPOSALS_TABLE, filter: 'trainerId = :id AND #status = :open AND validUntil > :now', values: { ':id': { S: auth.profile!.trainerId }, ':open': { S: 'OPEN' }, ':now': { N: String(Math.floor(Date.now() / 1000)) } }, names: { '#status': 'status' } },
         { table: process.env.FITPESO_ATENDIMENTOS_TABLE, filter: 'trainerId = :id AND (attribute_not_exists(#status) OR NOT (#status IN (:done, :cancelled)))', values: { ':id': { S: auth.profile!.trainerId }, ':done': { S: 'CONCLUIDO' }, ':cancelled': { S: 'CANCELADO' } }, names: { '#status': 'status' } },
@@ -1846,7 +1851,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
         for (let page = 0; page < 50; page++) {
           const result = await dynamodb.send(new ScanCommand({ TableName: check.table, ConsistentRead: true,
             Limit: 200, ExclusiveStartKey: cursor, FilterExpression: check.filter, Select: 'COUNT',
-            ExpressionAttributeValues: check.values as Record<string, AttributeValue>,
+            ExpressionAttributeValues: check.values,
             ...(check.names ? { ExpressionAttributeNames: check.names } : {}) }))
           if (result.Count) return response(409, { error: 'Encerre as solicitações, propostas e atendimentos em andamento antes de remover cidades.' })
           cursor = result.LastEvaluatedKey
