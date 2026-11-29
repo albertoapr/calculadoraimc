@@ -106,10 +106,10 @@ export function useFitpesoApp() {
         (role === 'CLIENTE' && Boolean(customerSignedInName.value)) ||
         (role === 'PERSONAL' && Boolean(trainerSignedInId.value))
       if (!alreadyActive) {
-        const currentToken = trainerSignedInId.value
+        const currentToken = (personAccount.value?.pessoaId === pessoaId.value ? personSessionToken : '') || (trainerSignedInId.value
           ? (sessionStorage.getItem('fitpeso-trainer-session') ?? '')
           : (sessionStorage.getItem('fitpeso-customer-session') ??
-            sessionStorage.getItem('fitpeso-google-session') ?? personSessionToken)
+            sessionStorage.getItem('fitpeso-google-session') ?? ''))
         if (!currentToken) throw new Error('Sua sessão expirou. Entre novamente.')
         const issuedToken = await switchProfileSession(currentToken, role)
         // Carrega e valida o perfil novo antes de trocar a sessao local.
@@ -1348,12 +1348,18 @@ export function useFitpesoApp() {
     personProfilesError.value = ''
     try {
       let token = personSessionToken || sessionStorage.getItem('fitpeso-person-session') || ''
-      if (!token) {
-        const roleToken = sessionStorage.getItem('fitpeso-trainer-session') ?? sessionStorage.getItem('fitpeso-customer-session') ?? sessionStorage.getItem('fitpeso-google-session') ?? ''
-        if (!roleToken) throw new Error('Entre ou cadastre-se para adicionar perfis.')
-        token = await personFromProfile(roleToken)
+      const roleToken = trainerSignedInId.value ? sessionStorage.getItem('fitpeso-trainer-session') :
+        customerSignedInName.value ? sessionStorage.getItem('fitpeso-customer-session') ?? sessionStorage.getItem('fitpeso-google-session') : null
+      let account: Awaited<ReturnType<typeof loadPersonAccount>> | undefined
+      if (token) {
+        try { account = await loadPersonAccount(token) } catch { /* attempt the active role below */ }
       }
-      const account = await loadPersonAccount(token)
+      // Never reuse a stale person session from another identity after a role login.
+      if (roleToken && (!account || (pessoaId.value && account.person.pessoaId !== pessoaId.value))) {
+        token = await personFromProfile(roleToken)
+        account = await loadPersonAccount(token)
+      }
+      if (!token || !account) throw new Error('Entre ou cadastre-se para adicionar perfis.')
       applyPersonAccount(token, account, false)
     } catch (error) { personProfilesError.value = error instanceof Error ? error.message : 'Não foi possível carregar seus perfis.' }
     finally { personProfilesBusy.value = false }

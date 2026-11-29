@@ -330,6 +330,7 @@ export async function completeBetaTrainerSignup(
     proof: {
       betaSignupSessionHash: string
       issuedSessionToken: string
+      personId?: string
       academyId?: string
       academyName?: string
       academyCity?: string
@@ -356,6 +357,7 @@ export async function completeBetaTrainerSignup(
     const sessionToken = randomBytes(32).toString('base64url')
     const result = await register(data!, {
       betaSignupSessionHash: hash(proofToken), issuedSessionToken: sessionToken,
+      ...(record.pessoa_id?.S ? { personId: record.pessoa_id.S } : {}),
       ...(record.academyId?.S && record.academyName?.S && record.city?.S ? {
         academyId: record.academyId.S, academyName: record.academyName.S, academyCity: record.city.S,
       } : {}),

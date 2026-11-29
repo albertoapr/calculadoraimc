@@ -374,7 +374,7 @@ export async function preparePersonTrainer(event: APIGatewayProxyEvent) {
     const token = randomBytes(32).toString('base64url'), expiresAt = now() + 900
     await db.send(new PutItemCommand({ TableName: codes(), Item: {
       codeHash: { S: hash(token) }, flow: { S: 'fitpeso-beta-trainer-signup-session' },
-      whatsapp: { S: person.whatsapp }, name: { S: person.name }, expiresAt: { N: String(expiresAt) },
+      whatsapp: { S: person.whatsapp }, pessoa_id: { S: person.pessoaId }, name: { S: person.name }, expiresAt: { N: String(expiresAt) },
     }, ConditionExpression: 'attribute_not_exists(codeHash)' }))
     return reply(201, { started: true, sessionToken: token, expiresAt, whatsapp: person.whatsapp, name: person.name })
   } catch (error) { return fail(error) }

@@ -31,7 +31,7 @@ import {
 import nodemailer from 'nodemailer'
 import { OAuth2Client } from 'google-auth-library'
 import { syncGoogleCustomerIdentity, syncWhatsappCustomerIdentity, syncWhatsappTrainerIdentity, syncEmailCustomerIdentity, syncEmailTrainerIdentity, registerGoogleCustomerIdentity, loadGoogleCustomerIdentity, syncProvisionalGoogleCustomerIdentity, activateGoogleTrainerIdentity } from './identity-bootstrap'
-import { listPersonProfiles, resolveVerifiedIdentity } from './identity-store'
+import { findPersonIdByIdentification, identificationKey, listPersonProfiles, resolveVerifiedIdentity } from './identity-store'
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3'
 import type { APIGatewayProxyHandler } from 'aws-lambda'
 
@@ -2277,6 +2277,7 @@ async function registerTrainer(
   betaSignup?: {
     betaSignupSessionHash: string
     issuedSessionToken: string
+    personId?: string
     academyId?: string
     academyName?: string
     academyCity?: string
@@ -2290,9 +2291,14 @@ async function registerTrainer(
   if (!slugTableName) throw new Error('Trainer slug directory is not configured')
   // Login Google existente: não confiar em nome, e-mail ou sexo enviados pelo formulário.
   // O sub assinado identifica a pessoa canônica e impede criar uma segunda conta.
-  let linkedPersonId = ''
+  const canonicalPersonId = betaSignup?.personId ?? ''
+  let linkedPersonId = canonicalPersonId
   let linkedCustomer: Awaited<ReturnType<typeof loadGoogleCustomerIdentity>> = null
-  if (typeof data.googleCredential === 'string' && data.googleCredential) {
+  if (canonicalPersonId) {
+    const phone = normalizePhone(data.whatsapp)
+    if (!phone || await findPersonIdByIdentification('WHATSAPP', phone) !== canonicalPersonId)
+      throw new Error('IDENTITY_LINK_CONFLICT')
+  } else if (typeof data.googleCredential === 'string' && data.googleCredential) {
     const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID
     if (!clientId) throw new Error('Login Google indisponível.')
     const ticket = await new OAuth2Client(clientId).verifyIdToken({
@@ -2358,6 +2364,7 @@ async function registerTrainer(
     throw new TrainerPhoneRegisteredError()
   }
   const cityChanges = await trainerCityChanges(trainerId, [], cities)
+  const canonicalUserId = canonicalPersonId ? 'U_' + hashCode(canonicalPersonId + '#PERSONAL').slice(0, 32) : ''
   const phoneLockKey = hashCode('fitpeso:trainer-signup-phone-lock:v1:' + whatsapp)
   const academyIds = (await resolveRegisteredAcademies(data.academyIds, cities)).ids
   const academyPlan = betaSignup ? await planSignupAcademies(newAcademies, whatsapp) : { writes: [], ids: [] }
@@ -2383,6 +2390,13 @@ async function registerTrainer(
   await dynamodb.send(new TransactWriteItemsCommand({
     TransactItems: [
       ...cityChanges,
+      ...(canonicalPersonId ? [
+        { ConditionCheck: { TableName: process.env.FITPESO_PESSOA_IDENTIFICACAO_TABLE!, Key: { identificationKey: { S: identificationKey('WHATSAPP', whatsapp) } }, ConditionExpression: 'pessoa_id = :p', ExpressionAttributeValues: { ':p': { S: canonicalPersonId } } } },
+        { ConditionCheck: { TableName: process.env.FITPESO_PESSOA_TABLE!, Key: { pessoa_id: { S: canonicalPersonId } }, ConditionExpression: 'attribute_exists(pessoa_id) AND (attribute_not_exists(ativo) OR ativo = :yes) AND attribute_not_exists(deletionRequestedAt)', ExpressionAttributeValues: { ':yes': { BOOL: true } } } },
+        { Update: { TableName: process.env.FITPESO_TIPO_USUARIO_TABLE!, Key: { tipo_usuario_id: { N: '3' } }, UpdateExpression: 'SET codigo = if_not_exists(codigo, :role), nome = if_not_exists(nome, :role)', ExpressionAttributeValues: { ':role': { S: 'PERSONAL' } } } },
+        { Put: { TableName: process.env.FITPESO_USUARIO_TABLE!, Item: { user_id: { S: canonicalUserId }, pessoa_id: { S: canonicalPersonId }, tipo_usuario_id: { N: '3' }, tipo: { S: 'PERSONAL' }, ativo: { BOOL: true }, criado_em: { S: new Date().toISOString() } }, ConditionExpression: 'attribute_not_exists(user_id)' } },
+        { Put: { TableName: process.env.FITPESO_PERSONAL_V2_TABLE!, Item: { personal_id: { S: trainerId }, user_id: { S: canonicalUserId }, legacyTrainerId: { S: trainerId }, cidade: { S: cities[0] }, ativo: { BOOL: true } }, ConditionExpression: 'attribute_not_exists(personal_id)' } },
+      ] : []),
       { Put: {
         TableName: requestCodesTable,
         Item: { codeHash: { S: phoneLockKey }, flow: { S: 'fitpeso-trainer-signup-phone-lock' }, trainerId: { S: trainerId } },
@@ -2467,7 +2481,8 @@ async function registerTrainer(
             sex: { S: sex === 'masculino' || sex === 'feminino' ? sex : '' },
             whatsapp: { S: whatsapp },
             ...(linkedPersonId ? {
-              pessoa_id: { S: linkedPersonId }, identitySource: { S: 'GOOGLE' },
+              pessoa_id: { S: linkedPersonId }, identitySource: { S: canonicalPersonId ? 'WHATSAPP' : 'GOOGLE' },
+              ...(canonicalUserId ? { user_id: { S: canonicalUserId } } : {}),
               ...(linkedCustomer?.item.googlePhotoUrl?.S ? { googlePhotoUrl: { S: linkedCustomer.item.googlePhotoUrl.S } } : {}),
             } : {}),
             ...(dateOfBirth ? { dateOfBirth: { S: dateOfBirth } } : {}),
@@ -2501,7 +2516,7 @@ async function registerTrainer(
     }
     throw error
   }
-  if (betaSignup && linkedPersonId) {
+  if (betaSignup && linkedPersonId && !canonicalPersonId) {
     try {
       await activateGoogleTrainerIdentity({ pessoaId: linkedPersonId, trainerId, cities, whatsapp })
     } catch (error) {
