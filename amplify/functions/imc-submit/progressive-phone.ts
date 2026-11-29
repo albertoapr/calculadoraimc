@@ -184,7 +184,7 @@ export async function completePhoneSignup(data: Record<string, unknown> | null) 
         UpdateExpression: 'SET completedAt = :now',
         ConditionExpression: '#flow = :flow AND (attribute_not_exists(signupRole) OR signupRole = :customer) AND sessionHash = :hash AND whatsapp = :phone AND expiresAt > :now AND attribute_exists(consumedAt) AND attribute_not_exists(completedAt)',
         ExpressionAttributeNames: { '#flow': 'flow' },
-        ExpressionAttributeValues: { ':flow': { S: 'fitpeso-progressive-phone' }, ':customer': { S: 'customer' }, ':hash': { S: sessionHash }, ':phone': { S: whatsapp }, ':now': { N: String(now) } } },
+        ExpressionAttributeValues: { ':flow': { S: 'fitpeso-progressive-phone' }, ':customer': { S: 'customer' }, ':hash': { S: sessionHash }, ':phone': { S: whatsapp }, ':now': { N: String(now) } } } },
       { Put: { TableName: customers, Item: { whatsapp: { S: whatsapp }, name: { S: name }, sex: { S: sex },
         ...(email ? { email: { S: email } } : {}), ...(typeof height === 'number' ? { heightCm: { N: String(height) } } : {}),
         status: { S: 'ACTIVE' }, whatsappVerified: { BOOL: true }, verifiedAt: { S: timestamp }, createdAt: { S: timestamp } },

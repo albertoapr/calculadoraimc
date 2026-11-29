@@ -1820,7 +1820,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
     const knownCities = await getCityKeys()
     const rows = (await Promise.all(knownCities.map(city => dynamodb.send(new GetItemCommand({
       TableName: tableName, Key: { city: { S: city }, trainerId: { S: auth.profile!.trainerId } }, ConsistentRead: true,
-    })))).map(result => result.Item).filter((row): row is Record<string, AttributeValue> => !!row)
+    }))))).map(result => result.Item).filter((row): row is Record<string, AttributeValue> => !!row)
     if (lookup.LastEvaluatedKey || listed.some(row => !rows.some(current => current.city?.S === row.city?.S)) ||
       !rows.some(row => row.city?.S === auth.profile!.city))
       return response(409, { error: 'Não foi possível confirmar todas as cidades do perfil.' })
