@@ -7,7 +7,7 @@ import { startGooglePhoneVerification, googlePhoneVerificationStatus, verifyGoog
 import { getActiveCityKeys, getCities, getCityKeys, writeCity } from './cities'
 import { requestCity, listCityRequests, reviewCityRequest } from './city-requests'
 import { listAcademies, getAcademy, createAcademy, updateAcademy, deactivateAcademy, parseSignupAcademies, planSignupAcademies } from './academies'
-import { completePersonSignup, readPersonSession, personSessionResponse, loginPersonGoogle, addPersonCustomer, preparePersonTrainer, issuePersonFromProfile } from './person-onboarding'
+import { completePersonSignup, readPersonSession, personSessionResponse, loginPersonGoogle, addPersonCustomer, preparePersonTrainer, issuePersonFromProfile, attachPersonPhone } from './person-onboarding'
 import { startPhoneSignup, phoneSignupStatus, verifyPhoneSignupFromBeta, verifyProgressivePhone, completePhoneSignup } from './progressive-phone'
 import { beginEmailLogin, emailLoginStatus, verifyEmailLogin } from './email-login'
 import { createWhatsAppMagicLink, type WhatsAppLinkRole } from './whatsapp-login-link'
@@ -3315,7 +3315,7 @@ async function verifyTrainerWhatsApp(data: Record<string, unknown> | null) {
       ConsistentRead: true,
     }))
     const item = codeResult.Item
-    if (item?.flow?.S === 'fitpeso-progressive-phone' && item.signupRole?.S === 'trainer') return verifyProgressivePhone(data)
+    if (item?.flow?.S === 'fitpeso-progressive-phone' && ['trainer', 'person'].includes(item.signupRole?.S ?? '')) return verifyProgressivePhone(data)
     if (item?.flow?.S !== 'trainer-whatsapp' || item.whatsapp?.S !== whatsapp) return response(200, { verified: false })
     const slug = item.slug?.S ?? ''
     const trainerId = item.trainerId?.S
@@ -4307,6 +4307,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     const pessoaId = identity && 'identity' in identity ? identity.identity?.pessoaId ?? '' : trainer.legacyPessoaId ?? ''
     return issuePersonFromProfile(pessoaId, profile.whatsapp)
   }
+  if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-attach-phone')) return attachPersonPhone(event, parseBody(event))
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-customer')) return addPersonCustomer(event)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-trainer')) return preparePersonTrainer(event)
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/auth/me')) {

@@ -2,6 +2,9 @@ import { createHash, randomBytes } from 'node:crypto'
 import { ConditionalCheckFailedException, DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, TransactWriteItemsCommand, TransactionCanceledException, type AttributeValue } from '@aws-sdk/client-dynamodb'
 import nodemailer from 'nodemailer'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
+import { findPersonIdByIdentification } from './identity-store'
+import { ensureVerifiedEmailPerson, verifiedEmailSessionItem } from './person-onboarding'
+import { getCityKeys } from './cities'
 
 const db = new DynamoDBClient({})
 const digest = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -27,7 +30,7 @@ async function lookupEmail(email: string, asTrainer: boolean): Promise<Identity 
     return matching.length === 1 ? { whatsapp: matching[0].whatsapp.S! } : null
   }
   const matches: Identity[] = []
-  for (const city of ['Mesquita', 'Nilópolis', 'Nova Iguaçu', 'Rio de Janeiro']) {
+  for (const city of await getCityKeys()) {
     let cursor: Record<string, any> | undefined
     do {
       const result = await db.send(new QueryCommand({
@@ -78,21 +81,21 @@ export async function beginEmailLogin(event: APIGatewayProxyEvent) {
     }
     // Priorizamos CLIENTE quando existir: apos validar o link, a tela oferece
     // todos os perfis associados a mesma Pessoa. Sem cliente, usa PERSONAL.
-    const customerIdentity = await lookupEmail(email, false)
-    const trainerIdentity = customerIdentity ? null : await lookupEmail(email, true)
+    const personId = await findPersonIdByIdentification('EMAIL', email)
+    const customerIdentity = personId ? null : await lookupEmail(email, false)
+    const trainerIdentity = personId || customerIdentity ? null : await lookupEmail(email, true)
     const identity = customerIdentity ?? trainerIdentity
-    const role = customerIdentity ? 'customer' : 'trainer'
-    if (!identity) return reply(400, { error: 'Não foi encontrado um cadastro ativo e confirmado com este e-mail.' })
+    const role = identity ? (customerIdentity ? 'customer' : 'trainer') : 'person'
     const code = randomBytes(32).toString('base64url')
     const expiresAt = now + 15 * 60
     const record: Record<string, AttributeValue> = {
       codeHash: { S: digest(code) }, flow: { S: 'fitpeso-email-login' },
-      email: { S: email }, whatsapp: { S: identity.whatsapp },
+      email: { S: email }, ...(identity ? { whatsapp: { S: identity.whatsapp } } : {}),
       sessionTokenHash: { S: digest(sessionToken) },
       role: { S: role },
       expiresAt: { N: String(expiresAt) },
     }
-    if (identity.trainerId && identity.city) {
+    if (identity?.trainerId && identity.city) {
       record.trainerId = { S: identity.trainerId }
       record.city = { S: identity.city }
     }
@@ -104,7 +107,7 @@ export async function beginEmailLogin(event: APIGatewayProxyEvent) {
     const host = event.requestContext.domainName
     const stage = event.requestContext.stage
     if (!host || !stage || !/^[a-zA-Z0-9.-]+$/.test(host)) throw new Error('API host unavailable')
-    const url = 'https://fitpeso.com.br/?emailLoginCode=' + encodeURIComponent(code)
+    const url = (process.env.FITPESO_WHATSAPP_LOGIN_URL || 'https://fitpeso.com.br/') + '?emailLoginCode=' + encodeURIComponent(code)
     const transport = nodemailer.createTransport({
       host: 'smtp.gmail.com', port: 465, secure: true,
       auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_PASSWORD },
@@ -132,7 +135,7 @@ export async function emailLoginStatus(event: APIGatewayProxyEvent) {
       TableName: table, Key: { codeHash: { S: digest(data.sessionToken) } }, ConsistentRead: true,
     }))).Item
     const role = session?.flow?.S === 'fitpeso-trainer-login-session' ? 'trainer'
-      : session?.flow?.S === 'fitpeso-customer-login-session' ? 'customer' : null
+      : session?.flow?.S === 'fitpeso-customer-login-session' ? 'customer' : session?.flow?.S === 'fitpeso-person-session' ? 'person' : null
     return reply(200, {
       authenticated: role !== null && Number(session?.expiresAt?.N ?? 0) > Math.floor(Date.now() / 1000),
       ...(role ? { role } : {}),
@@ -147,7 +150,7 @@ export async function verifyEmailLogin(event: APIGatewayProxyEvent) {
   if (!validCode(code)) return reply(400, { error: 'Link de confirmação inválido.' })
   // GET never consumes a magic link: mail preview scanners may follow links automatically.
   if (event.httpMethod === 'GET') {
-    return { statusCode: 302, headers: { location: 'https://fitpeso.com.br/?emailLoginCode=' + encodeURIComponent(code), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }, body: '' }
+    return { statusCode: 302, headers: { location: (process.env.FITPESO_WHATSAPP_LOGIN_URL || 'https://fitpeso.com.br/') + '?emailLoginCode=' + encodeURIComponent(code), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }, body: '' }
   }
   const table = process.env.IMC_REQUESTS_TABLE
   if (!table) return reply(503, { error: 'Serviço indisponível.' })
@@ -161,11 +164,12 @@ export async function verifyEmailLogin(event: APIGatewayProxyEvent) {
     }))).Item
     if (challenge?.flow?.S === 'fitpeso-email-login' && Number(challenge.expiresAt?.N ?? 0) > now &&
         !challenge.consumedAt?.N && challenge.sessionTokenHash?.S &&
-        challenge.whatsapp?.S && challenge.email?.S) {
-      const record: Record<string, AttributeValue> = {
+        challenge.email?.S && (challenge.role?.S === 'person' || challenge.whatsapp?.S)) {
+      const personId = challenge.role?.S === 'person' ? await ensureVerifiedEmailPerson(challenge.email.S) : ''
+      const record: Record<string, AttributeValue> = personId ? { ...verifiedEmailSessionItem(personId, challenge.email.S, ''), codeHash: { S: challenge.sessionTokenHash.S } } : {
         codeHash: { S: challenge.sessionTokenHash.S },
         flow: { S: challenge.role?.S === 'trainer' ? 'fitpeso-trainer-login-session' : 'fitpeso-customer-login-session' },
-        whatsapp: { S: challenge.whatsapp.S },
+        whatsapp: { S: challenge.whatsapp!.S! },
         email: { S: challenge.email.S },
         identityProof: { S: 'EMAIL' },
         expiresAt: { N: String(now + 12 * 60 * 60) },
@@ -174,7 +178,7 @@ export async function verifyEmailLogin(event: APIGatewayProxyEvent) {
         record.trainerId = { S: challenge.trainerId.S }
         record.city = { S: challenge.city.S }
       }
-      challengeRole = challenge.role?.S === 'trainer' ? 'trainer' : 'customer'
+      challengeRole = challenge.role?.S === 'person' ? 'person' : challenge.role?.S === 'trainer' ? 'trainer' : 'customer'
       browserSessionToken = randomBytes(32).toString('base64url')
       const browserRecord: Record<string, AttributeValue> = { ...record, codeHash: { S: digest(browserSessionToken) } }
       await db.send(new TransactWriteItemsCommand({
