@@ -1355,7 +1355,7 @@ export function useFitpesoApp() {
         try { account = await loadPersonAccount(token) } catch { /* attempt the active role below */ }
       }
       // Never reuse a stale person session from another identity after a role login.
-      if (roleToken && (!account || !pessoaId.value || account.person.pessoaId !== pessoaId.value)) {
+      if (roleToken && (!account || (pessoaId.value && account.person.pessoaId !== pessoaId.value))) {
         token = await personFromProfile(roleToken)
         account = await loadPersonAccount(token)
       }
