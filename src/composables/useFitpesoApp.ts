@@ -6,6 +6,7 @@ import { isValidBirthDate } from '../utils/validation'
 import { useAuthentication } from './useAuthentication'
 import { loadCustomerProfile, loadTrainerSession, switchProfileSession } from '../services/authenticationService'
 import { ApiError } from '../services/http/apiClient'
+import { loadPersonAccount, loginPersonGoogle, personFromProfile, addPersonCustomer, preparePersonTrainer, type PersonAccount } from '../services/personAccountService'
 import { useAccountProfile } from './useAccountProfile'
 import { useCustomerRequests } from './useCustomerRequests'
 import { useAdminTrainers } from './useAdminTrainers'
@@ -56,6 +57,12 @@ export function useFitpesoApp() {
     pessoaId, availableProfiles, identityStatus, activeRole } = storeToRefs(useAccountSession())
   // OAuth client IDs are public in browser apps; restrict this one to the app origin in Google Cloud.
   const googleClientId = '250783469314-bg81qekefpf8rtunb0bppq7uitr5rv2l.apps.googleusercontent.com'
+  const personAccount = ref<PersonAccount | null>(null)
+  const personProfilesBusy = ref(false)
+  const personProfilesError = ref('')
+  let personSessionToken = ''
+  let pendingPersonTrainer = false
+  let personReferral = ''
   const profileChooserOpen = ref(false)
   const profileChoiceRequired = ref(false)
   const profileSwitchBusy = ref(false)
@@ -101,7 +108,7 @@ export function useFitpesoApp() {
         const currentToken = trainerSignedInId.value
           ? (sessionStorage.getItem('fitpeso-trainer-session') ?? '')
           : (sessionStorage.getItem('fitpeso-customer-session') ??
-            sessionStorage.getItem('fitpeso-google-session') ?? '')
+            sessionStorage.getItem('fitpeso-google-session') ?? personSessionToken)
         if (!currentToken) throw new Error('Sua sessão expirou. Entre novamente.')
         const issuedToken = await switchProfileSession(currentToken, role)
         // Carrega e valida o perfil novo antes de trocar a sessao local.
@@ -428,6 +435,7 @@ export function useFitpesoApp() {
     closeCustomerSignup,
     stopCustomerVerification,
   } = useCustomerSignup({
+    personMode: true,
     onClose: onCustomerSignupClosed,
     onGoogleAuthenticated: async (credential) => {
       // O índice CustomerByEmail é eventualmente consistente após o primeiro cadastro.
@@ -448,11 +456,9 @@ export function useFitpesoApp() {
       requireProfileSelection()
     },
     onAuthenticated: async (sessionToken, _profile, signal) => {
-      const profile = await loadCustomerProfile(sessionToken, signal)
+      const account = await loadPersonAccount(sessionToken, signal)
       if (signal?.aborted || !showCustomerSignup.value) return
-      sessionStorage.setItem('fitpeso-customer-session', sessionToken)
-      sessionStorage.removeItem('fitpeso-google-session')
-      applyCustomerProfile(profile)
+      applyPersonAccount(sessionToken, account, true)
     },
     active: computed(
       () => showCustomerSignup.value && !showTrainerSignup.value && !showCustomerLogin.value,
@@ -473,6 +479,7 @@ export function useFitpesoApp() {
     trainerVerificationPending,
     pollTrainerVerification,
     continueTrainerPhone,
+    adoptPersonTrainerProof,
     changeTrainerPhone,
     trainerSubmitting,
     closeTrainerSignup,
@@ -502,7 +509,8 @@ export function useFitpesoApp() {
       if (signal?.aborted || !showTrainerSignup.value) return
       sessionStorage.setItem('fitpeso-trainer-session', token)
       applyTrainerSession(profile)
-      requireProfileSelection()
+      if (!personAccount.value) requireProfileSelection()
+      else await refreshPersonAccount().catch(() => undefined)
       goHome()
     },
   })
@@ -783,6 +791,35 @@ export function useFitpesoApp() {
   }
 
   async function fillFromGoogle(response: GoogleCredentialResponse) {
+    if (googleProfileTarget.value === 'customer' || googleProfileTarget.value === 'client') {
+      try {
+        const token = await loginPersonGoogle(response.credential)
+        const account = await loadPersonAccount(token)
+        applyPersonAccount(token, account, true)
+        showCustomerLogin.value = false
+        showCustomerSignup.value = false
+        viewMode.value = 'person-profiles'
+        return
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 404) {
+          customerStatus.value = customerLoginError.value = error instanceof Error ? error.message : 'Não foi possível entrar com Google.'
+          return
+        }
+      }
+      if (googleProfileTarget.value === 'customer') {
+        try {
+          const part = response.credential.split('.')[1]
+          const bytes = Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')), char => char.charCodeAt(0))
+          const claims = JSON.parse(new TextDecoder().decode(bytes)) as { name?: string; email?: string; picture?: string }
+          signupGoogleCredential.value = response.credential
+          customerForm.name = claims.name?.trim() ?? ''
+          customerForm.email = claims.email?.trim().toLowerCase() ?? ''
+          try { const url = new URL(claims.picture ?? ''); signupGooglePhotoUrl.value = url.protocol === 'https:' && (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com')) ? url.href : '' } catch { signupGooglePhotoUrl.value = '' }
+          customerStatus.value = 'Conta Google selecionada. Confirme seu WhatsApp para continuar.'
+        } catch { customerStatus.value = 'Não foi possível ler os dados do Google. Tente novamente.' }
+        return
+      }
+    }
     if (googleProfileTarget.value === 'client') {
       customerLoginError.value = ''
       customerLoginStatus.value = 'Validando sua conta e buscando seu cadastro…'
@@ -829,7 +866,7 @@ export function useFitpesoApp() {
                   } catch { return '' }
                 })()
                 customerStatus.value =
-                  'Confirme seu WhatsApp para continuar o cadastro. O vínculo com o Google será tratado separadamente.'
+                  'Confirme seu WhatsApp para vincular a conta Google e continuar o cadastro.'
                 await nextTick()
                 document.getElementById('customer-name')?.focus()
                 return
@@ -933,6 +970,11 @@ export function useFitpesoApp() {
   )
 
   function logout() {
+    personAccount.value = null
+    personSessionToken = ''
+    personReferral = ''
+    pendingPersonTrainer = false
+    try { sessionStorage.removeItem('fitpeso-person-session') } catch { /* sem storage */ }
     clearPendingWhatsAppLogin()
     sessionGeneration += 1 // Invalida respostas de restauração de sessão ainda pendentes.
     // Remove todas as sessões locais, inclusive quando cliente e personal compartilham o WhatsApp.
@@ -1064,6 +1106,12 @@ export function useFitpesoApp() {
   }
 
   function onCustomerSignupClosed(confirmed: boolean) {
+    if (confirmed && personAccount.value) {
+      showCustomerSignup.value = false
+      showCustomerLogin.value = false
+      viewMode.value = 'person-profiles'
+      return
+    }
     if (requestLoginReturn.value && confirmed) {
       showCustomerSignup.value = false
       showRequestForm.value = true
@@ -1085,6 +1133,11 @@ export function useFitpesoApp() {
   }
 
   async function openCustomerLogin(fromRequest = false, method: 'google' | 'whatsapp' = 'google') {
+    if (personAccount.value && !customerSignedInName.value && !trainerSignedInId.value) {
+      requestLoginReturn.value = fromRequest
+      await router.push({ path: '/meus-perfis', query: fromRequest ? { redirect: '/solicitar-treinamento' } : undefined })
+      return
+    }
     requestLoginReturn.value = fromRequest
     // O perfil nao e escolhido antes do login; a API devolve os perfis habilitados.
     loginAsTrainer.value = false
@@ -1217,7 +1270,15 @@ export function useFitpesoApp() {
   }
 
   async function enterRoute(screen: AppScreen) {
-    if (screen === 'contact') {
+    if (screen === 'person-profiles') {
+      await openPersonProfiles(false)
+    } else if (screen === 'trainer-signup' && !pendingPersonTrainer && !router.currentRoute.value.query.betaSignupCode) {
+      personReferral = String(router.currentRoute.value.query.ref ?? '')
+      if (personAccount.value || customerSignedInName.value || trainerSignedInId.value) await router.replace('/meus-perfis')
+      else await router.replace({ path: '/cadastro/cliente/dados', query: { ...router.currentRoute.value.query } })
+    } else if (screen === 'customer-signup') {
+      personReferral = String(router.currentRoute.value.query.ref ?? personReferral)
+    } else if (screen === 'contact') {
       await loadPublicCities()
       if (!trainingDraft.hasDraft && !homeCity.value) {
         status.value = 'Escolha sua cidade na tela inicial para definir seu treinamento.'
@@ -1266,6 +1327,75 @@ export function useFitpesoApp() {
     customerIsAdmin: actingAsAdmin,
     onEnter: enterRoute,
   })
+  function applyPersonAccount(token: string, account: Awaited<ReturnType<typeof loadPersonAccount>>, clearRole: boolean) {
+    personSessionToken = token
+    personAccount.value = account.person
+    pessoaId.value = account.person.pessoaId
+    availableProfiles.value = account.profiles
+    sessionStorage.setItem('fitpeso-person-session', token)
+    if (clearRole) {
+      for (const key of ['fitpeso-customer-session', 'fitpeso-trainer-session', 'fitpeso-google-session', 'fitpeso-active-profile-role']) sessionStorage.removeItem(key)
+      customerSignedInName.value = ''
+      trainerSignedInId.value = ''
+      trainerSignedInName.value = ''
+      customerIsAdmin.value = false
+      customerPhotoUrl.value = account.person.photo
+      activeRole.value = ''
+      profileChooserOpen.value = false
+      profileChoiceRequired.value = false
+    }
+  }
+  async function refreshPersonAccount() {
+    if (!personSessionToken) return
+    const token = personSessionToken
+    const account = await loadPersonAccount(token)
+    if (personSessionToken === token) applyPersonAccount(token, account, false)
+  }
+  async function openPersonProfiles(navigate = true) {
+    if (navigate) { await router.push('/meus-perfis'); return }
+    if (personProfilesBusy.value) return
+    personProfilesBusy.value = true
+    personProfilesError.value = ''
+    try {
+      let token = personSessionToken || sessionStorage.getItem('fitpeso-person-session') || ''
+      if (!token) {
+        const roleToken = sessionStorage.getItem('fitpeso-trainer-session') ?? sessionStorage.getItem('fitpeso-customer-session') ?? sessionStorage.getItem('fitpeso-google-session') ?? ''
+        if (!roleToken) throw new Error('Entre ou cadastre-se para adicionar perfis.')
+        token = await personFromProfile(roleToken)
+      }
+      const account = await loadPersonAccount(token)
+      applyPersonAccount(token, account, false)
+    } catch (error) { personProfilesError.value = error instanceof Error ? error.message : 'Não foi possível carregar seus perfis.' }
+    finally { personProfilesBusy.value = false }
+  }
+  async function activatePersonProfile(role: 'CLIENTE' | 'PERSONAL') {
+    if (personProfilesBusy.value || !personSessionToken || !personAccount.value) return
+    personProfilesBusy.value = true
+    personProfilesError.value = ''
+    try {
+      if (selectableProfiles.value.some(p => p.tipo === role)) {
+        await selectIdentityProfile(role)
+        personProfilesError.value = profileSwitchError.value
+      } else if (role === 'CLIENTE') {
+        const token = await addPersonCustomer(personSessionToken)
+        const profile = await loadCustomerProfile(token)
+        sessionStorage.setItem('fitpeso-customer-session', token)
+        applyCustomerProfile(profile)
+        await refreshPersonAccount().catch(() => undefined)
+        await returnToRequestFormAfterLogin()
+      } else {
+        const proof = await preparePersonTrainer(personSessionToken)
+        pendingPersonTrainer = true
+        try {
+          await router.push({ path: '/cadastro/personal', query: personReferral ? { ref: personReferral } : undefined })
+          await nextTick()
+          adoptPersonTrainerProof(proof, personAccount.value?.email ?? '')
+        } finally { pendingPersonTrainer = false }
+      }
+    } catch (error) { personProfilesError.value = error instanceof Error ? error.message : 'Não foi possível adicionar o perfil.' }
+    finally { personProfilesBusy.value = false }
+  }
+
   function navigateTo(path: string) {
     const redirect = safeReturnPath(router.currentRoute.value.query.redirect)
     const authentication = path === '/entrar' || path.startsWith('/cadastro/')
@@ -1305,6 +1435,14 @@ export function useFitpesoApp() {
     // Restore existing state first; redeemed links must win over an older session.
     void (async () => {
       await restoreSessions()
+      const storedPerson = sessionStorage.getItem('fitpeso-person-session')
+      if (storedPerson) {
+        try {
+          const account = await loadPersonAccount(storedPerson)
+          if (sessionStorage.getItem('fitpeso-person-session') === storedPerson && (!pessoaId.value || pessoaId.value === account.person.pessoaId)) applyPersonAccount(storedPerson, account, false)
+          else sessionStorage.removeItem('fitpeso-person-session')
+        } catch { sessionStorage.removeItem('fitpeso-person-session') }
+      }
       const opened = new URL(window.location.href)
       if (opened.searchParams.has('betaSignupCode')) {
         await startBetaTrainerSignupFromLink()
@@ -1329,6 +1467,11 @@ export function useFitpesoApp() {
   })
 
   return {
+    personAccount,
+    personProfilesBusy,
+    personProfilesError,
+    openPersonProfiles,
+    activatePersonProfile,
     setGoogleButtonContainer,
     navigationPending,
     navigateTo,
