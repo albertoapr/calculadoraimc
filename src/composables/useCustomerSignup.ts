@@ -1,9 +1,11 @@
 import { nextTick, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
 import { startCustomerPhoneSignup, checkCustomerPhoneSignup, finishCustomerPhoneSignup } from '../services/signupService'
+import { finishPersonSignup } from '../services/personAccountService'
 import { isValidEmail, isValidPersonName, normalizeBrazilianPhone, normalizeEmail, normalizePersonName } from '../utils/validation'
 
 export function useCustomerSignup(options: {
   onClose: (confirmed: boolean) => void
+  personMode?: boolean
   onGoogleAuthenticated?: (credential: string) => Promise<void>
   onAuthenticated?: (sessionToken: string, profile: { name: string; whatsapp: string; email: string; dateOfBirth?: string; isAdmin?: boolean }, signal?: AbortSignal) => Promise<void> | void
   active?: Ref<boolean>
@@ -60,7 +62,7 @@ export function useCustomerSignup(options: {
       if (ok && body.verified && normalizeBrazilianPhone(body.whatsapp ?? '') === verifiedPhone) {
         customerPhoneVerified.value = true
         customerForm.whatsapp = verifiedPhone
-        customerForm.name = body.name?.trim() || customerForm.name
+        customerForm.name = body.name?.trim() || (signupGoogleCredential.value ? customerForm.name : '')
         customerVerificationLink.value = ''
         signupStep.value = 2
         customerStatus.value = 'WhatsApp confirmado. Confira seu nome e complete o cadastro.'
@@ -88,7 +90,7 @@ export function useCustomerSignup(options: {
     try {
       const bytes = crypto.getRandomValues(new Uint8Array(32))
       const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-      const challenge = await startCustomerPhoneSignup(whatsapp, token, controller.signal)
+      const challenge = await startCustomerPhoneSignup(whatsapp, token, controller.signal, options.personMode ? 'person' : 'customer')
       if (disposed || current !== generation || controller.signal.aborted) return
       sessionToken = token
       verifiedPhone = whatsapp
@@ -111,16 +113,18 @@ export function useCustomerSignup(options: {
     const name = normalizePersonName(customerForm.name), email = normalizeEmail(customerForm.email)
     if (!isValidPersonName(name)) { customerStatus.value = 'Informe um nome válido.'; return }
     if (!isValidEmail(email, true)) { customerStatus.value = 'Informe um e-mail válido.'; return }
-    if (!customerForm.sex) { customerStatus.value = 'Selecione o sexo.'; return }
+    if (!options.personMode && !customerForm.sex) { customerStatus.value = 'Selecione o sexo.'; return }
     const heightCm = customerForm.heightCm
-    if (heightCm !== undefined && (!Number.isFinite(heightCm) || heightCm < 80 || heightCm > 250)) { customerStatus.value = 'Informe uma altura válida entre 80 e 250 cm.'; return }
+    if (!options.personMode && heightCm !== undefined && (!Number.isFinite(heightCm) || heightCm < 80 || heightCm > 250)) { customerStatus.value = 'Informe uma altura válida entre 80 e 250 cm.'; return }
     const current = generation, controller = new AbortController()
     request = controller
     customerSubmitting.value = true
     customerStatus.value = 'Concluindo cadastro…'
     try {
       const token = sessionToken
-      const whatsapp = await finishCustomerPhoneSignup({ code: customerVerificationCode.value, sessionToken: token, name, email, sex: customerForm.sex, heightCm }, controller.signal)
+      let whatsapp = verifiedPhone
+      if (options.personMode) await finishPersonSignup({ code: customerVerificationCode.value, sessionToken: token, name, email, ...(signupGoogleCredential.value ? { googleCredential: signupGoogleCredential.value } : {}) }, controller.signal)
+      else whatsapp = await finishCustomerPhoneSignup({ code: customerVerificationCode.value, sessionToken: token, name, email, sex: customerForm.sex as 'masculino' | 'feminino', heightCm }, controller.signal)
       if (disposed || current !== generation || controller.signal.aborted) return
       await options.onAuthenticated?.(token, { name, whatsapp, email }, controller.signal)
       if (disposed || current !== generation || controller.signal.aborted) return

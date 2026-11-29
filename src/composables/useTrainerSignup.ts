@@ -194,6 +194,18 @@ export function useTrainerSignup(options: {
       if (registrationRequest === controller) { registrationRequest = undefined; trainerSubmitting.value = false }
     }
   }
+  function adoptPersonTrainerProof(proof: { sessionToken: string; whatsapp: string; name: string; expiresAt: number }, email = '') {
+    stopTrainerRegistration()
+    verifiedPhone = proof.whatsapp
+    proofExpiresAt = proof.expiresAt * 1000
+    betaTrainerSignupToken.value = proof.sessionToken
+    trainerForm.phone = proof.whatsapp
+    trainerForm.name = proof.name
+    trainerForm.email = email
+    trainerForm.slug = ''
+    suggestTrainerSlug()
+    trainerStatus.value = 'WhatsApp já confirmado. Complete seu perfil profissional.'
+  }
   function changeTrainerPhone() {
     stopTrainerRegistration()
     trainerForm.phone = ''
@@ -375,6 +387,7 @@ export function useTrainerSignup(options: {
     trainerVerificationPending,
     pollTrainerVerification,
     continueTrainerPhone,
+    adoptPersonTrainerProof,
     changeTrainerPhone,
     trainerSubmitting,
     closeTrainerSignup,
