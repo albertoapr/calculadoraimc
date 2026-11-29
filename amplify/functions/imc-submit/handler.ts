@@ -7,7 +7,7 @@ import { startGooglePhoneVerification, googlePhoneVerificationStatus, verifyGoog
 import { getActiveCityKeys, getCities, getCityKeys, writeCity } from './cities'
 import { requestCity, listCityRequests, reviewCityRequest } from './city-requests'
 import { listAcademies, getAcademy, createAcademy, updateAcademy, deactivateAcademy, parseSignupAcademies, planSignupAcademies } from './academies'
-import { completePersonSignup, readPersonSession, personSessionResponse, loginPersonGoogle, addPersonCustomer, preparePersonTrainer } from './person-onboarding'
+import { completePersonSignup, readPersonSession, personSessionResponse, loginPersonGoogle, addPersonCustomer, preparePersonTrainer, issuePersonFromProfile } from './person-onboarding'
 import { startPhoneSignup, phoneSignupStatus, verifyPhoneSignupFromBeta, verifyProgressivePhone, completePhoneSignup } from './progressive-phone'
 import { beginEmailLogin, emailLoginStatus, verifyEmailLogin } from './email-login'
 import { createWhatsAppMagicLink, type WhatsAppLinkRole } from './whatsapp-login-link'
@@ -535,7 +535,7 @@ async function trySyncIdentity(operation: () => Promise<{ pessoaId: string; usua
 
 function shouldResolveIdentity(event: Parameters<APIGatewayProxyHandler>[0]) {
   return event.resource?.endsWith('/customers/profile') || event.resource?.endsWith('/customers/update-profile') || event.resource?.endsWith('/customers/upload-photo') ||
-    event.resource?.endsWith('/customers/manage-account') || event.resource?.endsWith('/auth/me') || event.resource?.endsWith('/auth/switch-profile') ||
+    event.resource?.endsWith('/customers/manage-account') || event.resource?.endsWith('/auth/person-from-profile') || event.resource?.endsWith('/auth/me') || event.resource?.endsWith('/auth/switch-profile') ||
     event.resource?.includes('/admin/')
 }
 
@@ -4290,6 +4290,23 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/signup/complete-person')) return completePersonSignup(parseBody(event))
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-google')) return loginPersonGoogle(parseBody(event))
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/auth/person')) return personSessionResponse(event)
+  if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-from-profile')) {
+    const customer = await getCustomerProfile(event)
+    if (customer.statusCode === 200) {
+      const profile = JSON.parse(customer.body).profile
+      return issuePersonFromProfile(profile?.identity?.pessoaId ?? '', profile?.whatsapp ?? '')
+    }
+    const trainer = await getTrainerSession(event)
+    if (trainer.error) return trainer.error
+    const profile = trainer.profile!
+    const identity = trainer.identityProof === 'WHATSAPP'
+      ? await trySyncIdentity(() => syncWhatsappTrainerIdentity({
+        trainerId: profile.trainerId, city: profile.city, whatsapp: profile.whatsapp, name: profile.name, email: profile.email,
+        pessoaId: trainer.legacyPessoaId, identitySource: trainer.legacyIdentitySource,
+      })) : undefined
+    const pessoaId = identity && 'identity' in identity ? identity.identity?.pessoaId ?? '' : trainer.legacyPessoaId ?? ''
+    return issuePersonFromProfile(pessoaId, profile.whatsapp)
+  }
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-customer')) return addPersonCustomer(event)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-trainer')) return preparePersonTrainer(event)
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/auth/me')) {

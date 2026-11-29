@@ -438,6 +438,7 @@ signupResource.addResource('complete-person').addMethod('POST', lambdaIntegratio
 const authResource = apiResource.addResource('auth')
 authResource.addResource('me').addMethod('GET', lambdaIntegration())
 authResource.addResource('person').addMethod('GET', lambdaIntegration())
+authResource.addResource('person-from-profile').addMethod('POST', lambdaIntegration())
 authResource.addResource('person-google').addMethod('POST', lambdaIntegration())
 authResource.addResource('person-add-customer').addMethod('POST', lambdaIntegration())
 authResource.addResource('person-add-trainer').addMethod('POST', lambdaIntegration())

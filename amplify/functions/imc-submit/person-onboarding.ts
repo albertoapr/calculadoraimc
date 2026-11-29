@@ -192,3 +192,17 @@ export async function preparePersonTrainer(event: APIGatewayProxyEvent) {
     return reply(201, { started: true, sessionToken: token, expiresAt, whatsapp: person.whatsapp, name: person.name })
   } catch (error) { return fail(error) }
 }
+
+/** Called only after the role session and its canonical identity have been authenticated. */
+export async function issuePersonFromProfile(pessoaId: string, whatsapp: string) {
+  try {
+    if (!pessoaId || !validPhone(whatsapp) || await findPersonIdByIdentification('WHATSAPP', whatsapp) !== pessoaId)
+      return reply(409, { error: 'Confirme o WhatsApp da sua conta para gerenciar perfis.' })
+    const person = await get(people(), { pessoa_id: { S: pessoaId } })
+    if (!person || person.ativo?.BOOL === false || person.status?.S === 'DELETION_REQUESTED')
+      return reply(403, { error: 'Conta indisponível.' })
+    const token = randomBytes(32).toString('base64url')
+    await db.send(new PutItemCommand({ TableName: codes(), Item: sessionItem(pessoaId, whatsapp, token), ConditionExpression: 'attribute_not_exists(codeHash)' }))
+    return reply(200, { authenticated: true, sessionToken: token })
+  } catch (error) { return fail(error) }
+}
