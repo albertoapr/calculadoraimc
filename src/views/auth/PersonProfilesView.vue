@@ -65,4 +65,30 @@ const { role: phoneRole, phone, name, link, verified, busy, error, cancel, start
  .phone-activation { display:grid; gap:12px; border:1px solid var(--line); border-radius:12px; padding:16px; }
 .identity-summary img {border-radius:50%;object-fit:cover}
 .identity-summary p {margin:4px 0}
+
+/* Use the same dark surfaces and accents as the existing profile chooser. */
+:global(html[data-theme='dark'] .person-profiles .person-profile-option) {
+  background: #223128;
+  border-color: #4b6052;
+  color: #f4f5f0;
+}
+:global(html[data-theme='dark'] .person-profiles .person-profile-option small),
+:global(html[data-theme='dark'] .person-profiles .person-profile-option span) {
+  color: #b5c0b8;
+}
+:global(html[data-theme='dark'] .person-profiles .person-profile-option:hover:not(:disabled)),
+:global(html[data-theme='dark'] .person-profiles .person-profile-option:focus-visible) {
+  background: #293c30;
+  border-color: #f2a04b;
+}
+:global(html[data-theme='dark'] .person-profiles .person-profile-option:focus-visible) {
+  outline: 2px solid #f2a04b;
+  outline-offset: 2px;
+}
+:global(html[data-theme='dark'] .person-profiles .identity-summary),
+:global(html[data-theme='dark'] .person-profiles .phone-activation) {
+  background: #1b2720;
+  border-color: #3b4b40;
+  color: #f4f5f0;
+}
 </style>
