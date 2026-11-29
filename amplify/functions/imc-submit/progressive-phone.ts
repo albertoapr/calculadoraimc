@@ -57,12 +57,12 @@ export async function startPhoneSignup(event: APIGatewayProxyEvent) {
   const data = parse(event)
   const whatsapp = normalizeWhatsApp(data?.whatsapp)
   const role = data?.role ?? 'customer'
-  if (!['customer', 'trainer'].includes(String(role)) || !whatsapp || !validSession(data?.sessionToken)) return reply(400, { error: 'Informe WhatsApp e sessão válidos.' })
+  if (!['customer', 'trainer', 'person'].includes(String(role)) || !whatsapp || !validSession(data?.sessionToken)) return reply(400, { error: 'Informe WhatsApp e sessão válidos.' })
   if (!process.env.FITPESO_CUSTOMERS_TABLE || !process.env.FITPESO_USUARIO_TABLE || !process.env.IMC_REQUESTS_TABLE) {
     return reply(503, { error: 'Cadastro temporariamente indisponível.' })
   }
   try {
-    if (role === 'trainer' ? (await betaTrainersByPhone(whatsapp)).length > 0 : await registered(whatsapp)) {
+    if (role !== 'person' && (role === 'trainer' ? (await betaTrainersByPhone(whatsapp)).length > 0 : await registered(whatsapp))) {
       return reply(409, { registered: true, error: 'Este WhatsApp já possui cadastro. Entre na sua conta.' })
     }
     const code = randomBytes(16).toString('base64url')

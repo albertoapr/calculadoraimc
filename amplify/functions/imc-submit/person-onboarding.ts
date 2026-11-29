@@ -1,0 +1,194 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { DynamoDBClient, GetItemCommand, PutItemCommand, TransactWriteItemsCommand, UpdateItemCommand, type TransactWriteItem, type AttributeValue } from '@aws-sdk/client-dynamodb'
+import type { APIGatewayProxyEvent } from 'aws-lambda'
+import { OAuth2Client } from 'google-auth-library'
+import { findPersonIdByIdentification, identificationKey, listPersonProfiles } from './identity-store'
+import { betaTrainersByPhone } from './beta-onboarding'
+
+const db = new DynamoDBClient({})
+const hash = (value: string) => createHash('sha256').update(value).digest('hex')
+const stable = (prefix: string, value: string) => prefix + '_' + hash(value).slice(0, 32)
+const now = () => Math.floor(Date.now() / 1000)
+const table = (key: string) => { const name = process.env[key]; if (!name) throw new Error('TABLE_UNAVAILABLE'); return name }
+const codes = () => table('IMC_REQUESTS_TABLE')
+const people = () => table('FITPESO_PESSOA_TABLE')
+const ids = () => table('FITPESO_PESSOA_IDENTIFICACAO_TABLE')
+const customers = () => table('FITPESO_CUSTOMERS_TABLE')
+const reply = (statusCode: number, body: Record<string, unknown>) => ({ statusCode, headers: {
+  'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
+  'access-control-allow-origin': '*', 'access-control-allow-headers': 'Content-Type, Authorization',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+}, body: JSON.stringify(body) })
+const validToken = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value)
+const validPhone = (value: string) => /^\+55[1-9]{2}\d{8,9}$/.test(value)
+const get = async (TableName: string, Key: Record<string, AttributeValue>) => (await db.send(new GetItemCommand({ TableName, Key, ConsistentRead: true }))).Item
+const fail = (error: unknown) => {
+  const kind = error instanceof Error ? error.name : typeof error
+  console.warn('[person-onboarding] operation failed', { kind })
+  return reply(kind === 'TransactionCanceledException' || kind === 'ConditionalCheckFailedException' ? 409 : 503,
+    { error: 'Não foi possível concluir. Confira seus dados, tente novamente ou procure o suporte.' })
+}
+function sessionItem(pessoaId: string, whatsapp: string, token: string): Record<string, AttributeValue> {
+  return { codeHash: { S: hash(token) }, flow: { S: 'fitpeso-person-session' }, pessoa_id: { S: pessoaId },
+    whatsapp: { S: whatsapp }, expiresAt: { N: String(now() + 43200) } }
+}
+async function googleProof(credential: unknown) {
+  if (typeof credential !== 'string' || !credential) return null
+  const audience = process.env.GOOGLE_OAUTH_CLIENT_ID
+  if (!audience) throw new Error('GOOGLE_UNAVAILABLE')
+  const payload = (await new OAuth2Client(audience).verifyIdToken({ idToken: credential, audience })).getPayload()
+  if (!payload?.sub || !payload.email_verified || !payload.email) throw new Error('GOOGLE_INVALID')
+  const email = payload.email.trim().toLowerCase()
+  let photo = ''
+  try {
+    const url = new URL(payload.picture ?? '')
+    if (url.protocol === 'https:' && (url.hostname === 'googleusercontent.com' || url.hostname.endsWith('.googleusercontent.com')) && !url.username && !url.password) photo = url.href
+  } catch { /* optional */ }
+  return { sub: payload.sub, email, photo }
+}
+function identificationWrite(pessoaId: string, type: 'WHATSAPP' | 'GOOGLE' | 'EMAIL', value: string): TransactWriteItem {
+  return { Update: { TableName: ids(), Key: { identificationKey: { S: identificationKey(type, value) } },
+    UpdateExpression: 'SET pessoa_id = if_not_exists(pessoa_id, :p), #tipo = if_not_exists(#tipo, :t), verificado_em = if_not_exists(verificado_em, :at)',
+    ConditionExpression: 'attribute_not_exists(identificationKey) OR pessoa_id = :p',
+    ExpressionAttributeNames: { '#tipo': 'tipo' },
+    ExpressionAttributeValues: { ':p': { S: pessoaId }, ':t': { S: type }, ':at': { S: new Date().toISOString() } },
+  } }
+}
+
+/** A pessoa pode existir sem registro de usuário ou perfil. A prova é consumida atomicamente. */
+export async function completePersonSignup(data: Record<string, unknown> | null) {
+  const token = data?.sessionToken, code = data?.code
+  const name = typeof data?.name === 'string' ? data.name.trim().replace(/\s+/g, ' ') : ''
+  const email = typeof data?.email === 'string' ? data.email.trim().toLowerCase() : ''
+  if (!validToken(token) || typeof code !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(code) ||
+      name.length < 2 || name.length > 80 || !/^[\p{L}\p{M} .'-]+$/u.test(name) ||
+      (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))))
+    return reply(400, { error: 'Confira o nome, e-mail e confirmação do WhatsApp.' })
+  try {
+    const proof = await get(codes(), { codeHash: { S: hash(code) } })
+    const whatsapp = proof?.whatsapp?.S ?? ''
+    if (proof?.flow?.S !== 'fitpeso-progressive-phone' || proof.signupRole?.S !== 'person' ||
+        proof.sessionHash?.S !== hash(token) || !proof.consumedAt?.N || !validPhone(whatsapp) ||
+        Number(proof.expiresAt?.N ?? 0) <= now()) return reply(403, { error: 'Confirme novamente seu WhatsApp.' })
+    if (proof.completedAt?.N) {
+      const session = await get(codes(), { codeHash: { S: hash(token) } })
+      return session?.flow?.S === 'fitpeso-person-session' && session.whatsapp?.S === whatsapp && Number(session.expiresAt?.N ?? 0) > now()
+        ? reply(200, { authenticated: true }) : reply(409, { error: 'Entre novamente.' })
+    }
+    let google: Awaited<ReturnType<typeof googleProof>>
+    try { google = await googleProof(data?.googleCredential) }
+    catch { return reply(401, { error: 'Confirme novamente sua conta Google.' }) }
+    const phoneOwner = await findPersonIdByIdentification('WHATSAPP', whatsapp)
+    const googleOwner = google ? await findPersonIdByIdentification('GOOGLE', google.sub) : null
+    const emailOwner = google ? await findPersonIdByIdentification('EMAIL', google.email) : null
+    const owners = new Set([phoneOwner, googleOwner, emailOwner].filter(Boolean))
+    if (owners.size > 1) return reply(409, { error: 'Identificações vinculadas a contas diferentes. Procure o suporte.' })
+    const legacy = await get(customers(), { whatsapp: { S: whatsapp } })
+    const legacyTrainers = await betaTrainersByPhone(whatsapp)
+    // No automatic merge of legacy identities or reactivation of disabled accounts.
+    if (!phoneOwner && (legacy || legacyTrainers.length))
+      return reply(409, { error: 'Já existe cadastro para este WhatsApp. Entre pelo fluxo de acesso existente.' })
+    const pessoaId = phoneOwner ?? googleOwner ?? emailOwner ?? randomUUID()
+    const person = await get(people(), { pessoa_id: { S: pessoaId } })
+    if ((owners.size && !person) || person?.ativo?.BOOL === false || person?.status?.S === 'DELETION_REQUESTED')
+      return reply(403, { error: 'Conta indisponível. Procure o suporte.' })
+    // For a migrated person, keep canonical data intact. Never trust an email typed by the user as a verified identifier.
+    const contactEmail = google?.email ?? email
+    const writes: TransactWriteItem[] = [
+      { Update: { TableName: codes(), Key: { codeHash: { S: hash(code) } },
+        UpdateExpression: 'SET completedAt = :now',
+        ConditionExpression: '#flow = :flow AND signupRole = :role AND sessionHash = :hash AND whatsapp = :phone AND expiresAt > :now AND attribute_exists(consumedAt) AND attribute_not_exists(completedAt)',
+        ExpressionAttributeNames: { '#flow': 'flow' },
+        ExpressionAttributeValues: { ':flow': { S: 'fitpeso-progressive-phone' }, ':role': { S: 'person' }, ':hash': { S: hash(token) }, ':phone': { S: whatsapp }, ':now': { N: String(now()) } },
+      } },
+      identificationWrite(pessoaId, 'WHATSAPP', whatsapp),
+      { Put: { TableName: codes(), Item: sessionItem(pessoaId, whatsapp, token), ConditionExpression: 'attribute_not_exists(codeHash)' } },
+    ]
+    if (!person) writes.push({ Put: { TableName: people(), Item: {
+      pessoa_id: { S: pessoaId }, nome: { S: name }, whatsapp: { S: whatsapp }, signupMode: { S: 'PERSON' },
+      criado_em: { S: new Date().toISOString() }, ativo: { BOOL: true },
+      ...(contactEmail ? { contato_email: { S: contactEmail } } : {}),
+      ...(google?.photo ? { googlePhotoUrl: { S: google.photo } } : {}),
+    }, ConditionExpression: 'attribute_not_exists(pessoa_id)' } })
+    else writes.push({ Update: { TableName: people(), Key: { pessoa_id: { S: pessoaId } },
+      UpdateExpression: 'SET whatsapp = if_not_exists(whatsapp, :phone)' + (google?.photo ? ', googlePhotoUrl = :photo' : ''),
+      ConditionExpression: 'attribute_exists(pessoa_id) AND (attribute_not_exists(ativo) OR ativo = :active) AND (attribute_not_exists(whatsapp) OR whatsapp = :phone)',
+      ExpressionAttributeValues: { ':phone': { S: whatsapp }, ':active': { BOOL: true }, ...(google?.photo ? { ':photo': { S: google.photo } } : {}) },
+    } })
+    if (google) writes.push(identificationWrite(pessoaId, 'GOOGLE', google.sub), identificationWrite(pessoaId, 'EMAIL', google.email))
+    await db.send(new TransactWriteItemsCommand({ TransactItems: writes }))
+    return reply(201, { authenticated: true })
+  } catch (error) { return fail(error) }
+}
+
+export async function readPersonSession(event: APIGatewayProxyEvent) {
+  const token = (event.headers?.authorization ?? event.headers?.Authorization ?? '').match(/^Bearer\s+([A-Za-z0-9_-]{43})$/i)?.[1]
+  if (!token) return null
+  const row = await get(codes(), { codeHash: { S: hash(token) } })
+  const pessoaId = row?.pessoa_id?.S ?? '', whatsapp = row?.whatsapp?.S ?? ''
+  if (row?.flow?.S !== 'fitpeso-person-session' || !pessoaId || !validPhone(whatsapp) || Number(row.expiresAt?.N ?? 0) <= now()) return null
+  const person = await get(people(), { pessoa_id: { S: pessoaId } })
+  if (!person || person.ativo?.BOOL === false || person.status?.S === 'DELETION_REQUESTED' ||
+      await findPersonIdByIdentification('WHATSAPP', whatsapp) !== pessoaId) return null
+  return { pessoaId, whatsapp, name: person.nome?.S ?? '', email: person.contato_email?.S ?? '', photo: person.googlePhotoUrl?.S ?? '' }
+}
+export async function personSessionResponse(event: APIGatewayProxyEvent) {
+  try {
+    const person = await readPersonSession(event)
+    return person ? reply(200, { authenticated: true, person, profiles: await listPersonProfiles(person.pessoaId) }) : reply(401, { error: 'Entre novamente.' })
+  } catch (error) { return fail(error) }
+}
+export async function loginPersonGoogle(data: Record<string, unknown> | null) {
+  try {
+    const proof = await googleProof(data?.googleCredential)
+    if (!proof) return reply(401, { error: 'Google não confirmado.' })
+    const pessoaId = await findPersonIdByIdentification('GOOGLE', proof.sub)
+    if (!pessoaId) return reply(404, { error: 'Confirme seu WhatsApp para cadastrar a conta.' })
+    const person = await get(people(), { pessoa_id: { S: pessoaId } })
+    const whatsapp = person?.whatsapp?.S ?? ''
+    if (!person || person.ativo?.BOOL === false || person.status?.S === 'DELETION_REQUESTED' || !validPhone(whatsapp) ||
+        await findPersonIdByIdentification('WHATSAPP', whatsapp) !== pessoaId)
+      return reply(404, { error: 'Confirme seu WhatsApp para continuar.' })
+    const token = randomBytes(32).toString('base64url')
+    await db.send(new PutItemCommand({ TableName: codes(), Item: sessionItem(pessoaId, whatsapp, token), ConditionExpression: 'attribute_not_exists(codeHash)' }))
+    return reply(200, { authenticated: true, sessionToken: token })
+  } catch (error) { return fail(error) }
+}
+
+export async function addPersonCustomer(event: APIGatewayProxyEvent) {
+  try {
+    const person = await readPersonSession(event)
+    if (!person) return reply(401, { error: 'Entre novamente.' })
+    const { pessoaId, whatsapp, name } = person
+    const userId = stable('U', pessoaId + '#CLIENTE'), customerId = stable('C', whatsapp)
+    if (await get(customers(), { whatsapp: { S: whatsapp } }) ||
+        await get(table('FITPESO_USUARIO_TABLE'), { user_id: { S: userId } }))
+      return reply(409, { error: 'Já existe perfil de cliente. Selecione o perfil existente ou procure o suporte.' })
+    const stamp = new Date().toISOString(), token = randomBytes(32).toString('base64url')
+    await db.send(new TransactWriteItemsCommand({ TransactItems: [
+      { ConditionCheck: { TableName: ids(), Key: { identificationKey: { S: identificationKey('WHATSAPP', whatsapp) } }, ConditionExpression: 'pessoa_id = :p', ExpressionAttributeValues: { ':p': { S: pessoaId } } } },
+      { Update: { TableName: table('FITPESO_TIPO_USUARIO_TABLE'), Key: { tipo_usuario_id: { N: '2' } },
+        UpdateExpression: 'SET codigo = if_not_exists(codigo, :c), nome = if_not_exists(nome, :c)', ExpressionAttributeValues: { ':c': { S: 'CLIENTE' } } } },
+      { Put: { TableName: table('FITPESO_USUARIO_TABLE'), Item: { user_id: { S: userId }, pessoa_id: { S: pessoaId }, tipo_usuario_id: { N: '2' }, tipo: { S: 'CLIENTE' }, ativo: { BOOL: true }, criado_em: { S: stamp } }, ConditionExpression: 'attribute_not_exists(user_id)' } },
+      { Put: { TableName: table('FITPESO_CUSTOMER_V2_TABLE'), Item: { customer_id: { S: customerId }, user_id: { S: userId }, legacyWhatsapp: { S: whatsapp }, ativo: { BOOL: true } }, ConditionExpression: 'attribute_not_exists(customer_id)' } },
+      { Put: { TableName: customers(), Item: { whatsapp: { S: whatsapp }, name: { S: name }, pessoa_id: { S: pessoaId }, user_id: { S: userId }, identitySource: { S: 'WHATSAPP' }, status: { S: 'ACTIVE' }, whatsappVerified: { BOOL: true }, createdAt: { S: stamp }, verifiedAt: { S: stamp } }, ConditionExpression: 'attribute_not_exists(whatsapp)' } },
+      { Put: { TableName: codes(), Item: { codeHash: { S: hash(token) }, flow: { S: 'fitpeso-customer-login-session' }, identityProof: { S: 'WHATSAPP' }, whatsapp: { S: whatsapp }, expiresAt: { N: String(now() + 43200) } }, ConditionExpression: 'attribute_not_exists(codeHash)' } },
+    ] }))
+    return reply(201, { registered: true, sessionToken: token })
+  } catch (error) { return fail(error) }
+}
+
+export async function preparePersonTrainer(event: APIGatewayProxyEvent) {
+  try {
+    const person = await readPersonSession(event)
+    if (!person) return reply(401, { error: 'Entre novamente.' })
+    if ((await betaTrainersByPhone(person.whatsapp)).length || await get(table('FITPESO_USUARIO_TABLE'), { user_id: { S: stable('U', person.pessoaId + '#PERSONAL') } }))
+      return reply(409, { error: 'Já existe perfil de personal. Selecione o perfil existente ou procure o suporte.' })
+    const token = randomBytes(32).toString('base64url'), expiresAt = now() + 900
+    await db.send(new PutItemCommand({ TableName: codes(), Item: {
+      codeHash: { S: hash(token) }, flow: { S: 'fitpeso-beta-trainer-signup-session' },
+      whatsapp: { S: person.whatsapp }, name: { S: person.name }, expiresAt: { N: String(expiresAt) },
+    }, ConditionExpression: 'attribute_not_exists(codeHash)' }))
+    return reply(201, { started: true, sessionToken: token, expiresAt, whatsapp: person.whatsapp, name: person.name })
+  } catch (error) { return fail(error) }
+}

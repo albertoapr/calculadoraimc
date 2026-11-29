@@ -7,6 +7,7 @@ import { startGooglePhoneVerification, googlePhoneVerificationStatus, verifyGoog
 import { getActiveCityKeys, getCities, getCityKeys, writeCity } from './cities'
 import { requestCity, listCityRequests, reviewCityRequest } from './city-requests'
 import { listAcademies, getAcademy, createAcademy, updateAcademy, deactivateAcademy, parseSignupAcademies, planSignupAcademies } from './academies'
+import { completePersonSignup, readPersonSession, personSessionResponse, loginPersonGoogle, addPersonCustomer, preparePersonTrainer } from './person-onboarding'
 import { startPhoneSignup, phoneSignupStatus, verifyPhoneSignupFromBeta, verifyProgressivePhone, completePhoneSignup } from './progressive-phone'
 import { beginEmailLogin, emailLoginStatus, verifyEmailLogin } from './email-login'
 import { createWhatsAppMagicLink, type WhatsAppLinkRole } from './whatsapp-login-link'
@@ -838,8 +839,11 @@ async function switchIdentityProfile(
   if (!codesTable) return response(503, { error: 'Sessões indisponíveis.' })
   try {
     let identity: { pessoaId: string; usuarios: Awaited<ReturnType<typeof listPersonProfiles>> } | undefined
-    const trainer = await getTrainerSession(event)
-    if (!trainer.error) {
+    const person = await readPersonSession(event)
+    if (person) identity = { pessoaId: person.pessoaId, usuarios: await listPersonProfiles(person.pessoaId) }
+    const trainer = identity ? null : await getTrainerSession(event)
+    if (identity) { /* canonical person session already validated */ }
+    else if (trainer && !trainer.error) {
       const profile = trainer.profile!
       const legacy = {
         trainerId: profile.trainerId, city: profile.city, whatsapp: profile.whatsapp,
@@ -4283,6 +4287,11 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/switch-profile')) {
     return switchIdentityProfile(event, parseBody(event))
   }
+  if (event.httpMethod === 'POST' && event.resource?.endsWith('/signup/complete-person')) return completePersonSignup(parseBody(event))
+  if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-google')) return loginPersonGoogle(parseBody(event))
+  if (event.httpMethod === 'GET' && event.resource?.endsWith('/auth/person')) return personSessionResponse(event)
+  if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-customer')) return addPersonCustomer(event)
+  if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-trainer')) return preparePersonTrainer(event)
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/auth/me')) {
     const authorization = event.headers?.authorization ?? event.headers?.Authorization ?? ''
     const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? ''
