@@ -1366,8 +1366,11 @@ export function useFitpesoApp() {
   }
   async function activatePersonProfile(role: 'CLIENTE' | 'PERSONAL') {
     if (personProfilesBusy.value || !personSessionToken || !personAccount.value) return
-    if (!selectableProfiles.value.some(p => p.tipo === role) && !personAccount.value.whatsapp) {
+    if (!selectableProfiles.value.some(p => p.tipo === role) &&
+        (!personAccount.value.whatsapp || !personAccount.value.name.trim())) {
+      personProfilesError.value = ''
       personPhone.open(role)
+      personPhone.phone.value = personAccount.value.whatsapp
       return
     }
     personProfilesBusy.value = true
