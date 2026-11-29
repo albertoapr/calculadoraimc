@@ -123,6 +123,35 @@ export async function completePersonSignup(data: Record<string, unknown> | null)
   } catch (error) { return fail(error) }
 }
 
+/** Legacy identities may have a confirmed phone only in the identification table. */
+async function confirmedPhoneForPerson(pessoaId: string, candidates: string[]) {
+  for (const candidate of candidates) {
+    if (validPhone(candidate) && await findPersonIdByIdentification('WHATSAPP', candidate) === pessoaId) return candidate
+  }
+  const phones = new Set<string>()
+  for (const identification of await personIdentifications(pessoaId)) {
+    const key = identification.identificationKey?.S ?? ''
+    const phone = key.startsWith('WHATSAPP#') ? key.slice(9) : ''
+    if (validPhone(phone) && await findPersonIdByIdentification('WHATSAPP', phone) === pessoaId) phones.add(phone)
+  }
+  return phones.size === 1 ? [...phones][0] : ''
+}
+
+async function personIdentifications(pessoaId: string) {
+  const rows: Record<string, AttributeValue>[] = []
+  let cursor: Record<string, AttributeValue> | undefined
+  do {
+    const page = await db.send(new QueryCommand({
+      TableName: ids(), IndexName: 'IdentificacoesByPessoa',
+      KeyConditionExpression: 'pessoa_id = :p', ExpressionAttributeValues: { ':p': { S: pessoaId } },
+      ExclusiveStartKey: cursor,
+    }))
+    rows.push(...(page.Items ?? []))
+    cursor = page.LastEvaluatedKey
+  } while (cursor)
+  return rows
+}
+
 export async function readPersonSession(event: APIGatewayProxyEvent) {
   const token = (event.headers?.authorization ?? event.headers?.Authorization ?? '').match(/^Bearer\s+([A-Za-z0-9_-]{43})$/i)?.[1]
   if (!token) return null
@@ -131,8 +160,7 @@ export async function readPersonSession(event: APIGatewayProxyEvent) {
   if (row?.flow?.S !== 'fitpeso-person-session' || !pessoaId || Number(row.expiresAt?.N ?? 0) <= now()) return null
   const person = await get(people(), { pessoa_id: { S: pessoaId } })
   if (!person || person.ativo?.BOOL === false || person.status?.S === 'DELETION_REQUESTED') return null
-  const candidate = person.whatsapp?.S || row.whatsapp?.S || ''
-  const whatsapp = validPhone(candidate) && await findPersonIdByIdentification('WHATSAPP', candidate) === pessoaId ? candidate : ''
+  const whatsapp = await confirmedPhoneForPerson(pessoaId, [person.whatsapp?.S ?? '', row.whatsapp?.S ?? ''])
   const email = row.email?.S || person.contato_email?.S || ''
   // Existing phone-bound sessions remain valid; email sessions must still own their verified identifier.
   if (row.email?.S) {
@@ -219,9 +247,25 @@ export async function attachPersonPhone(event: APIGatewayProxyEvent, data: Recor
         Number(proof.expiresAt?.N ?? 0) <= now()) return reply(403, { error: 'Confirme o WhatsApp novamente.' })
     if (person.whatsapp && person.whatsapp !== whatsapp) return reply(409, { error: 'Sua conta já possui outro WhatsApp confirmado.' })
     const owner = await findPersonIdByIdentification('WHATSAPP', whatsapp)
-    if (owner && owner !== person.pessoaId) return reply(409, { error: 'Este número pertence a outra conta. Entre na conta original ou procure o suporte.' })
-    if (!owner && (await get(customers(), { whatsapp: { S: whatsapp } }) || (await betaTrainersByPhone(whatsapp)).length))
-      return reply(409, { error: 'Este número já possui cadastro. Entre na conta original para vincular os perfis.' })
+    const customer = await get(customers(), { whatsapp: { S: whatsapp } })
+    if (owner && owner !== person.pessoaId) {
+      // An email-first account created separately from a legacy customer can be reconciled
+      // only with both proofs and the original customer's matching email. Never transfer profiles.
+      if (!proof.completedAt?.N && await reconcileEmailOnlyPerson(event, person.pessoaId, owner, whatsapp, code, token, customer))
+        return reply(200, { verified: true })
+      return reply(409, { error: 'Este WhatsApp está vinculado a outra identidade. Entre com o acesso original ou procure o suporte para unificar as contas.' })
+    }
+    if (!owner) {
+      const trainerRows = await betaTrainersByPhone(whatsapp)
+      const matchingCustomer = !customer || (customer.pessoa_id?.S === person.pessoaId && customer.status?.S === 'ACTIVE' && customer.whatsappVerified?.BOOL === true)
+      let matchingTrainers = true
+      for (const trainer of trainerRows) {
+        const row = await get(table('TRAINERS_TABLE'), { city: { S: trainer.city }, trainerId: { S: trainer.trainerId } })
+        if (!row || row.pessoa_id?.S !== person.pessoaId || row.active?.BOOL !== true || row.whatsappVerified?.BOOL !== true) matchingTrainers = false
+      }
+      if (!matchingCustomer || !matchingTrainers)
+        return reply(409, { error: 'Este número já possui cadastro. Entre na conta original para vincular os perfis.' })
+    }
     if (proof.completedAt?.N) return person.whatsapp === whatsapp ? reply(200, { verified: true }) : reply(409, { error: 'Confirmação já utilizada.' })
     await db.send(new TransactWriteItemsCommand({ TransactItems: [
       { Update: { TableName: codes(), Key: { codeHash: { S: hash(code) } }, UpdateExpression: 'SET completedAt = :now',
@@ -234,6 +278,66 @@ export async function attachPersonPhone(event: APIGatewayProxyEvent, data: Recor
     ] }))
     return reply(200, { verified: true })
   } catch (error) { return fail(error) }
+}
+
+
+/** Recover the specific migration case: an empty email-first person and the
+ * already verified legacy customer with the SAME verified email and phone.
+ * Existing profiles, administrator identities and differing emails are never merged.
+ * Source identity is retained as an inactive audit record, not deleted.
+ */
+async function reconcileEmailOnlyPerson(event: APIGatewayProxyEvent, source: string, target: string, whatsapp: string, code: string, proofToken: string, customer: Record<string, AttributeValue> | undefined) {
+  const bearer = (event.headers?.authorization ?? event.headers?.Authorization ?? '').match(/^Bearer\s+([A-Za-z0-9_-]{43})$/i)?.[1]
+  if (!bearer || source === target) return false
+  const sessionKey = { codeHash: { S: hash(bearer) } }
+  const session = await get(codes(), sessionKey)
+  const email = session?.email?.S ?? ''
+  if (!email || session?.flow?.S !== 'fitpeso-person-session' || session.pessoa_id?.S !== source ||
+      Number(session.expiresAt?.N ?? 0) <= now() || await findPersonIdByIdentification('EMAIL', email) !== source) return false
+  if (!customer || customer.pessoa_id?.S !== target || customer.status?.S !== 'ACTIVE' ||
+      customer.whatsappVerified?.BOOL !== true || customer.isAdmin?.BOOL === true ||
+      customer.email?.S?.trim().toLowerCase() !== email) return false
+  const [from, to] = await Promise.all([get(people(), { pessoa_id: { S: source } }), get(people(), { pessoa_id: { S: target } })])
+  if (!from || from.signupMode?.S !== 'PERSON' || from.ativo?.BOOL !== true || from.whatsapp?.S ||
+      from.contato_email?.S !== email || from.deletionRequestedAt || from.deletionStatus ||
+      !to || to.ativo?.BOOL === false || to.deletionRequestedAt || to.deletionStatus || (to.whatsapp?.S && to.whatsapp.S !== whatsapp)) return false
+  if ((await listPersonProfiles(source)).length || (await listPersonProfiles(target)).some(p => p.tipo === 'ADMIN')) return false
+  const roles = ['CLIENTE', 'PERSONAL', 'ADMIN']
+  for (const role of roles) if (await get(table('FITPESO_USUARIO_TABLE'), { user_id: { S: stable('U', source + '#' + role) } })) return false
+  if (await get(table('FITPESO_USUARIO_TABLE'), { user_id: { S: stable('U', target + '#ADMIN') } })) return false
+  const identifiers = await personIdentifications(source)
+  const emailKey = identificationKey('EMAIL', email)
+  const keys = [...new Set([emailKey, ...identifiers.map(row => row.identificationKey?.S ?? '')])]
+  // Limit recovery to one email and at most one Google identifier; other accounts need review.
+  if (keys.some(key => key !== emailKey && !/^GOOGLE#\d{6,64}$/.test(key)) || keys.length > 2) return false
+  const stamp = new Date().toISOString(), instant = String(now())
+  const writes: TransactWriteItem[] = [
+    { Update: { TableName: codes(), Key: { codeHash: { S: hash(code) } }, UpdateExpression: 'SET completedAt = :now',
+      ConditionExpression: '#flow = :flow AND signupRole = :role AND sessionHash = :proof AND whatsapp = :phone AND expiresAt > :now AND attribute_exists(consumedAt) AND attribute_not_exists(completedAt)',
+      ExpressionAttributeNames: { '#flow': 'flow' }, ExpressionAttributeValues: { ':flow': { S: 'fitpeso-progressive-phone' }, ':role': { S: 'person' }, ':proof': { S: hash(proofToken) }, ':phone': { S: whatsapp }, ':now': { N: instant } } } },
+    { ConditionCheck: { TableName: ids(), Key: { identificationKey: { S: identificationKey('WHATSAPP', whatsapp) } }, ConditionExpression: 'pessoa_id = :target', ExpressionAttributeValues: { ':target': { S: target } } } },
+    { ConditionCheck: { TableName: customers(), Key: { whatsapp: { S: whatsapp } },
+      ConditionExpression: 'pessoa_id = :target AND #status = :active AND whatsappVerified = :yes AND email = :email AND (attribute_not_exists(isAdmin) OR isAdmin = :no)',
+      ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':target': { S: target }, ':active': { S: 'ACTIVE' }, ':yes': { BOOL: true }, ':no': { BOOL: false }, ':email': { S: customer.email!.S! } } } },
+    ...roles.map(role => ({ ConditionCheck: { TableName: table('FITPESO_USUARIO_TABLE'), Key: { user_id: { S: stable('U', source + '#' + role) } }, ConditionExpression: 'attribute_not_exists(user_id)' } })),
+    { ConditionCheck: { TableName: table('FITPESO_USUARIO_TABLE'), Key: { user_id: { S: stable('U', target + '#ADMIN') } }, ConditionExpression: 'attribute_not_exists(user_id)' } },
+    ...keys.map(key => ({ Update: { TableName: ids(), Key: { identificationKey: { S: key } },
+      UpdateExpression: 'SET pessoa_id = :target', ConditionExpression: 'pessoa_id = :source',
+      ExpressionAttributeValues: { ':target': { S: target }, ':source': { S: source } } } })),
+    { Update: { TableName: people(), Key: { pessoa_id: { S: source } },
+      UpdateExpression: 'SET ativo = :no, mergedIntoPersonId = :target, mergedAt = :stamp',
+      ConditionExpression: 'signupMode = :mode AND ativo = :yes AND attribute_not_exists(whatsapp) AND contato_email = :email AND attribute_not_exists(deletionRequestedAt) AND attribute_not_exists(deletionStatus)',
+      ExpressionAttributeValues: { ':mode': { S: 'PERSON' }, ':yes': { BOOL: true }, ':no': { BOOL: false }, ':target': { S: target }, ':stamp': { S: stamp }, ':email': { S: email } } } },
+    { Update: { TableName: people(), Key: { pessoa_id: { S: target } },
+      UpdateExpression: 'SET whatsapp = :phone, contato_email = if_not_exists(contato_email, :email)' + (from.googlePhotoUrl?.S ? ', googlePhotoUrl = if_not_exists(googlePhotoUrl, :photo)' : ''),
+      ConditionExpression: 'attribute_exists(pessoa_id) AND (attribute_not_exists(ativo) OR ativo = :yes) AND (attribute_not_exists(whatsapp) OR whatsapp = :phone) AND attribute_not_exists(deletionRequestedAt) AND attribute_not_exists(deletionStatus)',
+      ExpressionAttributeValues: { ':phone': { S: whatsapp }, ':email': { S: email }, ':yes': { BOOL: true }, ...(from.googlePhotoUrl?.S ? { ':photo': { S: from.googlePhotoUrl.S } } : {}) } } },
+    { Update: { TableName: codes(), Key: sessionKey, UpdateExpression: 'SET pessoa_id = :target, whatsapp = :phone',
+      ConditionExpression: '#flow = :flow AND pessoa_id = :source AND email = :email AND expiresAt > :now',
+      ExpressionAttributeNames: { '#flow': 'flow' }, ExpressionAttributeValues: { ':flow': { S: 'fitpeso-person-session' }, ':source': { S: source }, ':target': { S: target }, ':phone': { S: whatsapp }, ':email': { S: email }, ':now': { N: instant } } } },
+  ]
+  await db.send(new TransactWriteItemsCommand({ TransactItems: writes }))
+  return true
 }
 
 export async function addPersonCustomer(event: APIGatewayProxyEvent) {
