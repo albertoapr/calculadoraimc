@@ -5,6 +5,9 @@ const {
   theme,
   customerForm,
   signupContact,
+  signupGooglePhotoUrl,
+  setGoogleButtonContainer,
+  googleProfileStatus,
   signupStep,
   customerStatus,
   customerVerificationLink,
@@ -34,7 +37,7 @@ const {
         >
           &lt;
         </button>
-        Cadastro de cliente
+        Inscreva-se na FitPeso
       </h1>
     </header>
     <p v-if="customerStatus && !customerVerificationLink" class="status" role="status" aria-live="polite">
@@ -63,9 +66,15 @@ const {
       <button class="primary-button field-wide" type="submit" :disabled="customerSubmitting">
         {{ customerSubmitting ? 'Preparando confirmação…' : 'Continuar' }}
       </button>
+      <div class="login-google-alternative field-wide">
+        <span>ou</span>
+        <div :ref="setGoogleButtonContainer" class="google-button-container"></div>
+        <small v-if="googleProfileStatus" role="status">{{ googleProfileStatus }}</small>
+      </div>
     </form>
     <form v-else-if="customerPhoneVerified && !customerVerificationLink" class="form" @submit.prevent="sendCustomerSignup">
-      <p class="field-wide intro">WhatsApp confirmado. Confira seu nome de exibição e complete seus dados.</p>
+      <p class="field-wide intro">WhatsApp confirmado. Confira seus dados básicos.</p>
+      <img v-if="signupGooglePhotoUrl" :src="signupGooglePhotoUrl" alt="Foto da conta Google" width="64" height="64" referrerpolicy="no-referrer" />
       <label class="field field-wide" for="customer-name"
         ><span class="field-label">Seu nome</span>
         <input
@@ -107,8 +116,6 @@ const {
           placeholder="voce@exemplo.com"
         />
       </label>
-      <label class="field field-wide" for="customer-sex"><span class="field-label">Sexo</span><select id="customer-sex" v-model="customerForm.sex" required><option value="" disabled>Selecione o sexo</option><option value="masculino">Masculino</option><option value="feminino">Feminino</option></select></label>
-      <label class="field field-wide" for="customer-height"><span class="field-label">Altura (cm)</span><input id="customer-height" v-model.number="customerForm.heightCm" type="number" inputmode="decimal" min="80" max="250" step="0.1" placeholder="Ex.: 172" /><small>Sua altura é importante para calcular o IMC e outros indicadores da avaliação física.</small></label>
       <button class="primary-button field-wide" type="submit" :disabled="customerSubmitting">
         {{ customerSubmitting ? 'Concluindo cadastro…' : 'Concluir cadastro' }}
       </button>

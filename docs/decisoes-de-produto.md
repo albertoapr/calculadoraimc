@@ -79,3 +79,7 @@ Confirmar WhatsApp antes de liberar demais campos; nome de exibição recebido p
 ## Cadastro do personal — WhatsApp primeiro
 
 Confirmar número pela Beta antes de disponibilizar formulário profissional; aproveitar nome de exibição editável e finalizar sem segunda confirmação. Reutilizar sessão de onboarding Beta e serviço de confirmação do cliente, distinguindo papéis. Cidades/academias e indicação preservadas. Login Google e migração de pendências legadas serão revisados na etapa de identidade.
+
+## Cadastro único de pessoa antes dos perfis
+
+Cadastro inicial básico sem papel obrigatório. WhatsApp confirmado e nome; e-mail opcional e foto Google. Após autenticação, Meus perfis permite adicionar CLIENTE ou PERSONAL, ou decidir depois. ADMIN somente por concessão administrativa. Não duplicar pessoa nem repetir confirmação; preservar fluxos legados e exigir provas de ambos os identificadores para vínculos novos. Alterações devem ser validadas em develop.
