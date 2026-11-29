@@ -5,12 +5,6 @@ import { uploadTrainerBanner } from '../../services/accountProfileService'
 import { getPublicTrainerBanner } from '../../services/profissionaisService'
 
 const { editingProfile } = useFitpesoContext()
-const fields = [
-  { key: 'aboutMe', title: 'Sobre mim', placeholder: 'Conte sua trajetória e seus objetivos como profissional' },
-  { key: 'education', title: 'Formação', placeholder: 'Graduação, especializações e certificações' },
-  { key: 'workingMethod', title: 'Forma de trabalho', placeholder: 'Explique como são os treinos e o acompanhamento' },
-  { key: 'pricing', title: 'Valores', placeholder: 'Explique como funcionam seus pacotes e propostas' },
-] as const
 const uploading = ref(false)
 const uploadError = ref('')
 const preview = ref('')
@@ -86,7 +80,7 @@ async function handleBannerFile(event: Event) {
       <input id="personal-slug" v-model.trim="editingProfile.slug" type="text" maxlength="40"
         autocapitalize="none" autocomplete="off" placeholder="joao-personal" />
       <small>fitpeso.com.br/personal/{{ editingProfile.slug || 'seu-endereco' }}</small>
-      <small>Use de 3 a 40 letras minúsculas, números ou hífens. Endereços antigos continuam vinculados ao seu perfil. Clique em Salvar alterações.</small>
+      <small>Use de 3 a 40 letras minúsculas, números ou hífens. Endereços antigos continuam vinculados ao seu perfil. Clique em Salvar seção.</small>
     </label>
     <label class="field field-wide" for="personal-tagline">
       <span class="field-label">Frase de apresentação</span>
@@ -109,12 +103,6 @@ async function handleBannerFile(event: Event) {
       <p v-if="uploadError" class="status" role="alert">{{ uploadError }}</p>
     </div>
 
-    <label v-for="section in fields" :key="section.key" class="field field-wide">
-      <span class="field-label">{{ section.title }}</span>
-      <textarea v-model="editingProfile[section.key]" :placeholder="section.placeholder"
-        maxlength="1500" rows="4" />
-    </label>
-    <small>Para publicar os textos acima, clique em “Salvar alterações” no fim do cadastro.</small>
   </fieldset>
 </template>
 
