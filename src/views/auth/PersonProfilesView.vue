@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useFitpesoContext } from '../../composables/fitpesoContext'
-const { personAccount, personProfilesBusy, personProfilesError, selectableProfiles, activeRole, activatePersonProfile, selectIdentityProfile, openPersonProfiles, goHome } = useFitpesoContext()
+const { personAccount, personPhone, personProfilesBusy, personProfilesError, selectableProfiles, activeRole, activatePersonProfile, selectIdentityProfile, openPersonProfiles, goHome } = useFitpesoContext()
+const { role: phoneRole, phone, name, link, verified, busy, error, cancel, start, poll, finish } = personPhone
 </script>
 <template>
   <section class="form person-profiles" aria-labelledby="page-title">
     <header class="hero"><h1 id="page-title">Meus perfis</h1>
-      <p v-if="personAccount">Olá, {{ personAccount.name }}! Escolha como deseja utilizar a FitPeso.</p>
+      <p v-if="personAccount">Olá{{ personAccount.name ? ', ' + personAccount.name : '' }}! Escolha como deseja utilizar a FitPeso.</p>
       <p v-else>Entre na sua conta para gerenciar seus perfis.</p>
     </header>
     <p v-if="personProfilesBusy" role="status">Carregando…</p>
@@ -13,8 +14,28 @@ const { personAccount, personProfilesBusy, personProfilesError, selectableProfil
     <template v-if="personAccount">
       <div class="identity-summary">
         <img v-if="personAccount.photo" :src="personAccount.photo" alt="" width="48" height="48" referrerpolicy="no-referrer" />
-        <div><strong>{{ personAccount.name }}</strong><p>{{ personAccount.whatsapp }} · Confirmado</p><small v-if="personAccount.email">{{ personAccount.email }}</small></div>
+        <div><strong>{{ personAccount.name || personAccount.email }}</strong><p v-if="personAccount.whatsapp">{{ personAccount.whatsapp }} · Confirmado</p><small v-if="personAccount.email && personAccount.name">{{ personAccount.email }}</small></div>
       </div>
+      <section v-if="phoneRole" class="phone-activation" aria-labelledby="phone-activation-title">
+        <h2 id="phone-activation-title">Ativar perfil de {{ phoneRole === 'CLIENTE' ? 'cliente' : 'personal' }}</h2>
+        <p>Para adicionar este perfil, confirme seu WhatsApp.</p>
+        <form v-if="!link && !verified" class="form" @submit.prevent="start">
+          <label class="field field-wide">WhatsApp<input v-model="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(21) 99999-9999" required /></label>
+          <button type="submit" class="primary-button field-wide" :disabled="busy">{{ busy ? 'Preparando…' : 'Continuar' }}</button>
+        </form>
+        <div v-else-if="link" class="form">
+          <a class="primary-button field-wide" :href="link" target="_blank" rel="noopener noreferrer">Confirmar WhatsApp com a Beta</a>
+          <button class="secondary-button field-wide" type="button" :disabled="busy" @click="poll">Já enviei a mensagem</button>
+        </div>
+        <form v-else class="form" @submit.prevent="finish">
+          <p>WhatsApp confirmado: {{ phone }}</p>
+          <label class="field field-wide">Nome<input v-model="name" type="text" autocomplete="name" required minlength="2" maxlength="80" /></label>
+          <button type="submit" class="primary-button field-wide" :disabled="busy">{{ busy ? 'Concluindo…' : 'Confirmar e continuar' }}</button>
+        </form>
+        <p v-if="error" role="alert">{{ error }}</p>
+        <button type="button" class="secondary-button" @click="cancel">Cancelar</button>
+      </section>
+      <template v-else>
       <button type="button" class="person-profile-option" :disabled="personProfilesBusy" @click="activatePersonProfile('CLIENTE')">
         <strong>{{ selectableProfiles.some(p => p.tipo === 'CLIENTE') ? 'Acessar perfil de cliente' : '+ Adicionar perfil de cliente' }}</strong>
         <small>Encontre profissionais e contrate treinamentos.</small>
@@ -27,6 +48,7 @@ const { personAccount, personProfilesBusy, personProfilesError, selectableProfil
       </button>
       <button v-if="selectableProfiles.some(p => p.tipo === 'ADMIN')" type="button" class="person-profile-option" :disabled="personProfilesBusy" @click="selectIdentityProfile('ADMIN')">Acessar perfil administrativo</button>
       <button type="button" class="secondary-button" @click="goHome()">Decidir depois</button>
+      </template>
     </template>
     <template v-else-if="!personProfilesBusy">
       <RouterLink class="primary-button" to="/entrar">Entrar</RouterLink>
@@ -40,6 +62,7 @@ const { personAccount, personProfilesBusy, personProfilesError, selectableProfil
 .person-profile-option strong {font-size:16px}
 .person-profile-option small,.person-profile-option span {color:var(--muted)}
 .identity-summary {display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--line); border-radius:12px}
+ .phone-activation { display:grid; gap:12px; border:1px solid var(--line); border-radius:12px; padding:16px; }
 .identity-summary img {border-radius:50%;object-fit:cover}
 .identity-summary p {margin:4px 0}
 </style>

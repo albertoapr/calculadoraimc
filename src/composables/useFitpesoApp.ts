@@ -1065,6 +1065,7 @@ export function useFitpesoApp() {
   }
 
   function onCustomerSignupClosed(confirmed: boolean) {
+    resetPersonEmailSignup()
     if (confirmed && personAccount.value) {
       showCustomerSignup.value = false
       showCustomerLogin.value = false
@@ -1255,6 +1256,7 @@ export function useFitpesoApp() {
     },
   })
   async function enterRoute(screen: AppScreen) {
+    if (screen !== 'person-profiles') personPhone.cancel()
     if (screen === 'person-profiles') {
       await openPersonProfiles(false)
     } else if (screen === 'trainer-signup' && !pendingPersonTrainer && !router.currentRoute.value.query.betaSignupCode) {
@@ -1262,6 +1264,7 @@ export function useFitpesoApp() {
       if (personAccount.value || customerSignedInName.value || trainerSignedInId.value) await router.replace('/meus-perfis')
       else await router.replace({ path: '/cadastro/cliente/dados', query: { ...router.currentRoute.value.query } })
     } else if (screen === 'customer-signup') {
+      if (personAccount.value) { await router.replace('/meus-perfis'); return }
       personReferral = String(router.currentRoute.value.query.ref ?? personReferral)
     } else if (screen === 'contact') {
       await loadPublicCities()

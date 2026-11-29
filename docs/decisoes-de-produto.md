@@ -83,3 +83,7 @@ Confirmar número pela Beta antes de disponibilizar formulário profissional; ap
 ## Cadastro único de pessoa antes dos perfis
 
 Cadastro inicial básico sem papel obrigatório. WhatsApp confirmado e nome; e-mail opcional e foto Google. Após autenticação, Meus perfis permite adicionar CLIENTE ou PERSONAL, ou decidir depois. ADMIN somente por concessão administrativa. Não duplicar pessoa nem repetir confirmação; preservar fluxos legados e exigir provas de ambos os identificadores para vínculos novos. Alterações devem ser validadas em develop.
+
+## Cadastro inicial sem WhatsApp
+
+Inscrição por e-mail confirmado ou Google, sem exigir telefone. WhatsApp e nome são solicitados quando o usuário escolhe adicionar CLIENTE ou PERSONAL; se o número já estiver confirmado na mesma identidade, reutilizar. Não criar perfil automaticamente. Não mesclar titulares diferentes sem fluxo seguro de reconciliação.

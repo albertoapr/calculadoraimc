@@ -2,24 +2,10 @@
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 import HomeHeader from '../layout/HomeHeader.vue'
 const {
-  theme,
-  customerForm,
-  signupContact,
-  signupGooglePhotoUrl,
-  setGoogleButtonContainer,
-  googleProfileStatus,
-  signupStep,
-  customerStatus,
-  customerVerificationLink,
-  customerPhoneVerified,
-  customerVerificationChecking,
-  changeSignupPhone,
-  customerSubmitting,
-  goBackFromTitle,
-  closeCustomerSignup,
-  pollCustomerVerification,
-  continueSignupContact,
-  sendCustomerSignup,
+  theme, signupContact, customerStatus, setGoogleButtonContainer, googleProfileStatus,
+  emailLoginPending, emailLoginSubmitting, emailLoginError,
+  continuePersonEmailSignup, resetPersonEmailSignup, pollEmailLogin,
+  goBackFromTitle, closeCustomerSignup,
 } = useFitpesoContext()
 </script>
 
@@ -40,109 +26,27 @@ const {
         Inscreva-se na FitPeso
       </h1>
     </header>
-    <p v-if="customerStatus && !customerVerificationLink" class="status" role="status" aria-live="polite">
-      {{ customerStatus }}
-    </p>
-    <form
-      v-if="!customerVerificationLink && signupStep === 1"
-      class="form login-step-form"
-      @submit.prevent="continueSignupContact"
-    >
-      <p class="field-wide intro">Informe seu WhatsApp para iniciar o cadastro.</p>
-      <label class="field field-wide" for="signup-contact"
-        ><span class="field-label">WhatsApp</span>
-        <input
-          id="signup-contact"
-          v-model="signupContact"
-          name="signupContact"
-          autocomplete="tel"
-          type="tel"
-          inputmode="tel"
-          maxlength="20"
-          placeholder="(21) 99999-9999"
-          required
-        />
+    <p v-if="customerStatus" class="status" role="status">{{ customerStatus }}</p>
+    <form v-if="!emailLoginPending" class="form login-step-form" @submit.prevent="continuePersonEmailSignup">
+      <p class="field-wide intro">Informe seu e-mail ou continue com Google. Escolha seus perfis depois.</p>
+      <label class="field field-wide" for="signup-contact">
+        <span class="field-label">E-mail</span>
+        <input id="signup-contact" v-model="signupContact" name="email" type="email" autocomplete="email" maxlength="254" placeholder="voce@exemplo.com" required />
       </label>
-      <button class="primary-button field-wide" type="submit" :disabled="customerSubmitting">
-        {{ customerSubmitting ? 'Preparando confirmação…' : 'Continuar' }}
-      </button>
+      <button class="primary-button field-wide" type="submit" :disabled="emailLoginSubmitting">{{ emailLoginSubmitting ? 'Enviando confirmação…' : 'Continuar' }}</button>
       <div class="login-google-alternative field-wide">
         <span>ou</span>
         <div :ref="setGoogleButtonContainer" class="google-button-container"></div>
         <small v-if="googleProfileStatus" role="status">{{ googleProfileStatus }}</small>
       </div>
     </form>
-    <form v-else-if="customerPhoneVerified && !customerVerificationLink" class="form" @submit.prevent="sendCustomerSignup">
-      <p class="field-wide intro">WhatsApp confirmado. Confira seus dados básicos.</p>
-      <img v-if="signupGooglePhotoUrl" :src="signupGooglePhotoUrl" alt="Foto da conta Google" width="64" height="64" referrerpolicy="no-referrer" />
-      <label class="field field-wide" for="customer-name"
-        ><span class="field-label">Seu nome</span>
-        <input
-          id="customer-name"
-          v-model="customerForm.name"
-          name="customerName"
-          type="text"
-          autocomplete="name"
-          minlength="2"
-          maxlength="80"
-          placeholder="Como podemos chamar você?"
-          required
-        />
-      </label>
-      <label class="field field-wide" for="customer-whatsapp"
-        ><span class="field-label">WhatsApp confirmado</span>
-        <input
-          id="customer-whatsapp"
-          :value="customerForm.whatsapp"
-          readonly
-          aria-readonly="true"
-          name="customerWhatsapp"
-          type="tel"
-          autocomplete="tel"
-          inputmode="tel"
-          maxlength="20"
-          placeholder="(21) 99999-9999"
-        />
-      </label>
-      <label class="field field-wide" for="customer-email"
-        ><span class="field-label">E-mail <span>opcional</span></span>
-        <input
-          id="customer-email"
-          v-model="customerForm.email"
-          name="customerEmail"
-          type="email"
-          autocomplete="email"
-          maxlength="254"
-          placeholder="voce@exemplo.com"
-        />
-      </label>
-      <button class="primary-button field-wide" type="submit" :disabled="customerSubmitting">
-        {{ customerSubmitting ? 'Concluindo cadastro…' : 'Concluir cadastro' }}
-      </button>
-    </form>
     <div v-else class="customer-signup-confirmation">
-      <p class="status" role="status" aria-live="polite">{{ customerStatus }}</p>
-      <a
-        v-if="customerVerificationLink"
-        class="primary-button customer-verification-link"
-        :href="customerVerificationLink"
-        target="_blank"
-        rel="noopener noreferrer"
-        >Confirmar WhatsApp</a
-      >
-      <button
-        v-if="customerVerificationLink"
-        :disabled="customerVerificationChecking"
-        class="secondary-button"
-        type="button"
-        @click="pollCustomerVerification"
-      >
-        {{ customerVerificationChecking ? 'Verificando…' : 'Já enviei a mensagem' }}
-      </button>
-      <button class="secondary-button" type="button" @click="changeSignupPhone">Alterar número</button>
-      <small>Envie a mensagem pela conta WhatsApp informada. A Beta confirma o número e retorna o nome de exibição, quando disponível.</small>
+      <h2>Confira seu e-mail</h2>
+      <p>Enviamos um link para <strong>{{ signupContact }}</strong>. Confirme o acesso para continuar.</p>
+      <button class="secondary-button" type="button" @click="pollEmailLogin">Já confirmei meu e-mail</button>
+      <button class="secondary-button" type="button" @click="resetPersonEmailSignup">Alterar e-mail</button>
     </div>
-    <button v-if="customerPhoneVerified" class="back-button" type="button" @click="changeSignupPhone">Alterar número</button>
+    <p v-if="emailLoginError" class="status" role="alert">{{ emailLoginError }}</p>
     <button class="back-button" type="button" @click="closeCustomerSignup">Início</button>
     <div
       class="box-footer"

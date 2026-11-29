@@ -31,7 +31,7 @@ const profileLabel = computed(() =>
 const avatarLoadFailed = ref(false)
 const menuAvatarUrl = computed(() => avatarLoadFailed.value ? '' : (customerPhotoUrl.value || personAccount.value?.photo || ''))
 const menuInitials = computed(() => {
-  const name = (trainerSignedInId.value ? trainerSignedInName.value : customerSignedInName.value || personAccount.value?.name || '').trim()
+  const name = (trainerSignedInId.value ? trainerSignedInName.value : customerSignedInName.value || personAccount.value?.name || personAccount.value?.email || '').trim()
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || 'FP'
 })
 watch(customerPhotoUrl, () => { avatarLoadFailed.value = false })
@@ -90,7 +90,7 @@ onBeforeUnmount(() => {
           <span class="account-greeting">
             Olá,
             {{
-              (trainerSignedInId ? trainerSignedInName : customerSignedInName || personAccount?.name || '').trim().split(/\s+/)[0]
+              (trainerSignedInId ? trainerSignedInName : customerSignedInName || personAccount?.name || 'Bem-vindo').trim().split(/\s+/)[0]
             }}
           </span>
           <button
