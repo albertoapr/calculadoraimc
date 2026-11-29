@@ -153,7 +153,7 @@ export async function ensureVerifiedEmailPerson(email: string, google?: { sub: s
   if (byEmail && byGoogle && byEmail !== byGoogle) throw new Error('IDENTITY_LINK_CONFLICT')
   const pessoaId = byEmail ?? byGoogle ?? randomUUID()
   const person = await get(people(), { pessoa_id: { S: pessoaId } })
-  if ((byEmail || byGoogle) && !person || person?.ativo?.BOOL === false || person?.status?.S === 'DELETION_REQUESTED') throw new Error('PERSON_UNAVAILABLE')
+  if (((byEmail || byGoogle) && !person) || person?.ativo?.BOOL === false || person?.status?.S === 'DELETION_REQUESTED') throw new Error('PERSON_UNAVAILABLE')
   const writes: TransactWriteItem[] = [identificationWrite(pessoaId, 'EMAIL', email)]
   if (google) writes.push(identificationWrite(pessoaId, 'GOOGLE', google.sub))
   if (!person) writes.push({ Put: { TableName: people(), Item: {

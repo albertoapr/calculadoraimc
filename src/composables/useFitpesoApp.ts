@@ -856,12 +856,7 @@ export function useFitpesoApp() {
         email?: string
       }
       if (!profile.name && !profile.email) throw new Error('O Google não retornou nome ou e-mail.')
-      const target =
-        googleProfileTarget.value === 'trainer'
-          ? trainerForm
-          : googleProfileTarget.value === 'customer'
-            ? customerForm
-            : form
+      const target = trainerForm
       if (profile.name) target.name = profile.name.trim()
       if (profile.email) {
         target.email = profile.email.trim().toLowerCase()
@@ -1245,6 +1240,7 @@ export function useFitpesoApp() {
     emailLoginPending.value = false
     emailLoginError.value = ''
     emailLoginSessionToken.value = ''
+    if (showCustomerSignup.value) void nextTick(() => renderGoogleButton('customer'))
   }
   const personPhone = usePersonPhone({
     getToken: () => personSessionToken,

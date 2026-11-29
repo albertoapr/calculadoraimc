@@ -647,7 +647,7 @@ export function useAuthentication(options: AuthenticationOptions) {
     const token = emailLoginSessionToken.value
     try {
       const { ok, body } = await queryEmailSession(token)
-      if (disposed) return
+      if (disposed || token !== emailLoginSessionToken.value || !emailLoginPending.value) return
       if (ok && body.authenticated === true && body.role === 'person' && options.applyPersonSession) {
         await options.applyPersonSession(token)
         emailLoginPending.value = false
