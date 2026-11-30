@@ -4,7 +4,7 @@ import type { EditableProfile } from '../types/domain'
 export const trainerSectionFields = {
   personal: ['name', 'dateOfBirth', 'sex'],
   contact: ['instagram'],
-  professional: ['cref', 'education'],
+  professional: ['cref', 'graduacao', 'education'],
   locations: ['cities', 'academias', 'academyIds'],
   about: ['aboutMe'],
   work: ['workingMethod'],

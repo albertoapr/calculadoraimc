@@ -24,6 +24,7 @@ export async function updateAccountProfile(
         slug?: string
         instagram: string
         cref: string
+        graduacao?: 'estagiario' | 'graduado' | 'pos_graduado'
         academias: string[]
         academyIds: string[]
         cities?: string[]

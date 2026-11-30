@@ -23,6 +23,7 @@ export type TrainerSignupInput = {
   newAcademies?: AcademyWrite[]
   instagram: string
   cref?: string
+  graduacao?: 'estagiario' | 'graduado' | 'pos_graduado'
   referralCode?: string
   googleCredential?: string
 }

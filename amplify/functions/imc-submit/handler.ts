@@ -208,6 +208,13 @@ function validAcademias(value: unknown) {
     new Set(value.map((x: string) => x.toLocaleLowerCase('pt-BR'))).size === value.length
 }
 
+function resolveGraduacao(cref: string, value: unknown): 'estagiario' | 'graduado' | 'pos_graduado' {
+  return !cref.trim() ? 'estagiario' : value === 'pos_graduado' ? 'pos_graduado' : 'graduado'
+}
+function validGraduacao(value: unknown) {
+  return value === undefined || value === 'estagiario' || value === 'graduado' || value === 'pos_graduado'
+}
+
 function isValidTrainerRegistration(data: Record<string, unknown> | null, allowIncompletePublicProfile = false) {
   if (!data) return false
   const name = typeof data.name === 'string' ? data.name.trim().replace(/\s+/g, ' ') : ''
@@ -218,7 +225,7 @@ function isValidTrainerRegistration(data: Record<string, unknown> | null, allowI
   const instagram = typeof data.instagram === 'string' ? data.instagram.trim() : ''
   const cref = typeof data.cref === 'string' ? data.cref.trim() : ''
   const cities = data.cities
-  return name.length >= 2 && name.length <= 80 && /^[\p{L}\p{M} .'-]+$/u.test(name) && Boolean(phone) &&
+  return validGraduacao(data.graduacao) && name.length >= 2 && name.length <= 80 && /^[\p{L}\p{M} .'-]+$/u.test(name) && Boolean(phone) &&
     (sex === 'masculino' || sex === 'feminino' || (allowIncompletePublicProfile && (sex === '' || sex === undefined))) && (!data.dateOfBirth || isValidBirthDate(data.dateOfBirth)) &&
     (email === '' || (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) &&
     (validTrainerSlug(slug) || (allowIncompletePublicProfile && data.slug === undefined)) &&
@@ -1399,6 +1406,7 @@ async function getTrainerSession(event: Parameters<APIGatewayProxyHandler>[0]) {
       dateOfBirth: personFields.dateOfBirth,
       instagram: item.instagram?.S ?? '',
       cref: item.cref?.S ?? '',
+      graduacao: resolveGraduacao(item.cref?.S ?? '', item.graduacao?.S),
       academias: item.academias?.L?.map((x: { S?: string }) => x.S ?? '').filter(Boolean) ?? [],
       sex: item.sex?.S ?? '',
       slug: item.slug?.S ?? '',
@@ -1797,7 +1805,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
   const pageLimits = { tagline: 140, aboutMe: 1500, education: 1500, workingMethod: 1500, pricing: 1500 }
   const validPage = data && pageFields.every(key => data[key] === undefined ||
     (typeof data[key] === 'string' && (data[key] as string).length <= pageLimits[key]))
-  if (!validPage || !data || !validProfileName(data.name) || (data.dateOfBirth !== undefined && data.dateOfBirth !== '' && !isValidBirthDate(data.dateOfBirth)) ||
+  if (!validPage || !data || !validGraduacao(data.graduacao) || !validProfileName(data.name) || (data.dateOfBirth !== undefined && data.dateOfBirth !== '' && !isValidBirthDate(data.dateOfBirth)) ||
       (data.cities !== undefined && (!Array.isArray(data.cities) || data.cities.length < 1 || data.cities.length > 2 || data.cities.some(city => typeof city !== 'string') || new Set(data.cities).size !== data.cities.length)) ||
       (data.slug !== undefined && !validTrainerSlug(requestedSlug)) ||
       (data.sex !== undefined && data.sex !== 'masculino' && data.sex !== 'feminino') ||
@@ -1806,7 +1814,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
       !Array.isArray(academias) || academias.length > 5 ||
       academias.some(name => typeof name !== 'string' || name.length < 2 || name.length > 256) ||
       !Array.isArray(data.academyIds) || data.academyIds.length > 5 ||
-      Object.keys(data).some(key => !['name', 'dateOfBirth', 'sex', 'slug', 'cref', 'instagram', 'academias', 'academyIds', 'cities', ...pageFields].includes(key))) {
+      Object.keys(data).some(key => !['name', 'dateOfBirth', 'sex', 'slug', 'cref', 'graduacao', 'instagram', 'academias', 'academyIds', 'cities', ...pageFields].includes(key))) {
     return response(400, { error: 'Confira nome, nascimento, Instagram e CREF. WhatsApp e e-mail não podem ser alterados aqui.' })
   }
   const tableName = process.env.TRAINERS_TABLE
@@ -1879,6 +1887,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
       !academyLinks.names.includes(name))
     const academyNames = [...new Set([...legacyNames, ...academyLinks.names])]
     if (academyNames.length > 5) return response(400, { error: 'Selecione no máximo cinco academias.' })
+    const graduacao = resolveGraduacao(cref, data.graduacao ?? existing.graduacao?.S)
     const time = new Date().toISOString()
     const versionOf = (city: string) => rows.find(row => row.city?.S === city)?.updatedAt?.S
     const versionCondition = (city: string) => versionOf(city) ? ' AND updatedAt = :previousUpdatedAt' : ' AND attribute_not_exists(updatedAt)'
@@ -1886,7 +1895,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
     const changes: TransactWriteItem[] = previousCities.filter(city => cities.includes(city)).map(city => ({
       Update: {
         TableName: tableName, Key: { city: { S: city }, trainerId: { S: auth.profile!.trainerId } },
-        UpdateExpression: 'SET #name = :name, instagram = :instagram, cref = :cref, academias = :academias, academyIds = :academyIds, updatedAt = :updated' +
+        UpdateExpression: 'SET #name = :name, instagram = :instagram, cref = :cref, graduacao = :graduacao, academias = :academias, academyIds = :academyIds, updatedAt = :updated' +
           (data.dateOfBirth ? ', dateOfBirth = :dob' : '') +
           (data.sex !== undefined ? ', sex = :sex' : '') +
           (changeSlug ? ', slug = :slug' : '') +
@@ -1899,7 +1908,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
           ...(data.dateOfBirth ? { ':dob': { S: data.dateOfBirth as string } } : {}),
           ...(data.sex !== undefined ? { ':sex': { S: data.sex as string } } : {}),
           ...(changeSlug ? { ':slug': { S: requestedSlug! }, ...(oldSlug ? { ':oldSlug': { S: oldSlug } } : {}) } : {}),
-          ':instagram': { S: instagram }, ':cref': { S: cref },
+          ':instagram': { S: instagram }, ':cref': { S: cref }, ':graduacao': { S: graduacao },
           ':academias': { L: academyNames.map(name => ({ S: name })) },
           ':academyIds': { L: academyLinks.ids.map(id => ({ S: id })) }, ':updated': { S: time },
           ...Object.fromEntries(pageFields.filter(key => data[key] !== undefined).map(key => [':' + key, { S: (data[key] as string).trim() }])),
@@ -1909,7 +1918,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
     }))
     // Keep legacy rows in sync while transitioning to the normalized link table.
     const shared = { ...existing, name: { S: (data.name as string).trim().replace(/\s+/g, ' ') },
-      instagram: { S: instagram }, cref: { S: cref }, academias: { L: academyNames.map(name => ({ S: name })) },
+      instagram: { S: instagram }, cref: { S: cref }, graduacao: { S: graduacao }, academias: { L: academyNames.map(name => ({ S: name })) },
       academyIds: { L: academyLinks.ids.map(id => ({ S: id })) }, updatedAt: { S: time },
       ...(data.dateOfBirth ? { dateOfBirth: { S: data.dateOfBirth as string } } : {}),
       ...(data.sex !== undefined ? { sex: { S: data.sex as string } } : {}),
@@ -1924,13 +1933,13 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
       ExpressionAttributeNames: { '#active': 'active' },
       ExpressionAttributeValues: { ...versionValues(city), ':yes': { BOOL: true }, ':phone': { S: auth.profile!.whatsapp } } } })
     // Keep the canonical identity's legacy city pointer valid when removing its city.
-    if (removedCities.length && auth.legacyPessoaId) {
+    if (auth.legacyPessoaId) {
       const role = (await listPersonProfiles(auth.legacyPessoaId)).find(profile => profile.tipo === 'PERSONAL')
       if (!role?.personalId || !process.env.FITPESO_PERSONAL_V2_TABLE) return response(409, { error: 'Vínculo profissional inconsistente. Fale com o suporte.' })
       changes.push({ Update: { TableName: process.env.FITPESO_PERSONAL_V2_TABLE,
-        Key: { personal_id: { S: role.personalId } }, UpdateExpression: 'SET cidade = :city',
+        Key: { personal_id: { S: role.personalId } }, UpdateExpression: 'SET cidade = :city, graduacao = :graduacao',
         ConditionExpression: 'legacyTrainerId = :id AND user_id = :user AND (attribute_not_exists(ativo) OR ativo = :yes)',
-        ExpressionAttributeValues: { ':city': { S: cities[0] }, ':id': { S: auth.profile!.trainerId }, ':user': { S: role.usuarioId }, ':yes': { BOOL: true } } } })
+        ExpressionAttributeValues: { ':city': { S: cities[0] }, ':graduacao': { S: graduacao }, ':id': { S: auth.profile!.trainerId }, ':user': { S: role.usuarioId }, ':yes': { BOOL: true } } } })
     }
     changes.push(...await trainerCityChanges(auth.profile!.trainerId, previousCities, cities))
     if (changeSlug) {
@@ -2323,6 +2332,7 @@ async function registerTrainer(
   const instagram = typeof data.instagram === 'string' ? data.instagram.trim() : ''
   const dateOfBirth = linkedCustomer ? linkedCustomer.item.nascimento?.S ?? '' : (typeof data.dateOfBirth === 'string' ? data.dateOfBirth : '')
   const cref = typeof data.cref === 'string' ? data.cref.trim() : ''
+  const graduacao = resolveGraduacao(cref, data.graduacao)
   const cities = data.cities as string[]
   const activeCities = await getActiveCityKeys()
   if (!cities.every(city => activeCities.includes(city))) throw new Error('INVALID_CITY')
@@ -2395,7 +2405,7 @@ async function registerTrainer(
         { ConditionCheck: { TableName: process.env.FITPESO_PESSOA_TABLE!, Key: { pessoa_id: { S: canonicalPersonId } }, ConditionExpression: 'attribute_exists(pessoa_id) AND (attribute_not_exists(ativo) OR ativo = :yes) AND attribute_not_exists(deletionRequestedAt)', ExpressionAttributeValues: { ':yes': { BOOL: true } } } },
         { Update: { TableName: process.env.FITPESO_TIPO_USUARIO_TABLE!, Key: { tipo_usuario_id: { N: '3' } }, UpdateExpression: 'SET codigo = if_not_exists(codigo, :role), nome = if_not_exists(nome, :role)', ExpressionAttributeValues: { ':role': { S: 'PERSONAL' } } } },
         { Put: { TableName: process.env.FITPESO_USUARIO_TABLE!, Item: { user_id: { S: canonicalUserId }, pessoa_id: { S: canonicalPersonId }, tipo_usuario_id: { N: '3' }, tipo: { S: 'PERSONAL' }, ativo: { BOOL: true }, criado_em: { S: new Date().toISOString() } }, ConditionExpression: 'attribute_not_exists(user_id)' } },
-        { Put: { TableName: process.env.FITPESO_PERSONAL_V2_TABLE!, Item: { personal_id: { S: trainerId }, user_id: { S: canonicalUserId }, legacyTrainerId: { S: trainerId }, cidade: { S: cities[0] }, ativo: { BOOL: true } }, ConditionExpression: 'attribute_not_exists(personal_id)' } },
+        { Put: { TableName: process.env.FITPESO_PERSONAL_V2_TABLE!, Item: { personal_id: { S: trainerId }, user_id: { S: canonicalUserId }, legacyTrainerId: { S: trainerId }, cidade: { S: cities[0] }, graduacao: { S: graduacao }, ativo: { BOOL: true } }, ConditionExpression: 'attribute_not_exists(personal_id)' } },
       ] : []),
       { Put: {
         TableName: requestCodesTable,
@@ -2491,6 +2501,7 @@ async function registerTrainer(
             academias: { L: academias.map(name => ({ S: name })) },
             academyIds: { L: verifiedAcademyIds.map(id => ({ S: id })) },
             ...(cref ? { cref: { S: cref } } : {}),
+            graduacao: { S: graduacao },
             active: { BOOL: Boolean(betaSignup) },
             whatsappVerified: { BOOL: Boolean(betaSignup) },
             status: { S: betaSignup ? 'active' : 'pending_verification' },
@@ -2579,7 +2590,7 @@ async function registerAdminTrainer(event: Parameters<APIGatewayProxyHandler>[0]
         sex: { S: String(data.sex) }, whatsapp: { S: whatsapp },
         email: { S: String(data.email ?? '').trim().toLowerCase() },
         dateOfBirth: { S: String(data.dateOfBirth) }, instagram: { S: String(data.instagram) },
-        cref: { S: cref }, academias: { L: allAcademyNames.map(name => ({ S: name })) },
+        cref: { S: cref }, graduacao: { S: resolveGraduacao(cref, data.graduacao) }, academias: { L: allAcademyNames.map(name => ({ S: name })) },
         academyIds: { L: academyLinks.ids.map(id => ({ S: id })) },
         active: { BOOL: true }, whatsappVerified: { BOOL: false }, status: { S: 'active' },
         createdByAdmin: { S: auth.profile!.whatsapp }, submittedAt: { N: now },
@@ -2689,6 +2700,7 @@ async function listAdminTrainers(event: Parameters<APIGatewayProxyHandler>[0]) {
         dateOfBirth: item.dateOfBirth?.S ?? '',
         sex: item.sex?.S ?? 'feminino',
         cref: item.cref?.S ?? '',
+      graduacao: resolveGraduacao(item.cref?.S ?? '', item.graduacao?.S),
         instagram: item.instagram?.S ?? '',
         slug: item.slug?.S ?? '',
         cities: [...new Set(trainerRows.map(row => row.city?.S ?? '').filter(Boolean))],
@@ -2756,7 +2768,7 @@ async function updateAdminTrainer(event: Parameters<APIGatewayProxyHandler>[0]) 
       sex: { S: String(data.sex) }, whatsapp: { S: whatsapp },
       email: { S: String(data.email ?? '').trim().toLowerCase() },
       dateOfBirth: { S: String(data.dateOfBirth) }, instagram: { S: String(data.instagram).trim() },
-      cref: { S: cref }, academias: { L: allAcademyNames.map(name => ({ S: name })) },
+      cref: { S: cref }, graduacao: { S: resolveGraduacao(cref, data.graduacao ?? first.graduacao?.S) }, academias: { L: allAcademyNames.map(name => ({ S: name })) },
       academyIds: { L: academyLinks.ids.map(id => ({ S: id })) },
       active: { BOOL: data.active as boolean }, status: { S: data.active ? 'active' : 'inactive' },
       whatsappVerified: { BOOL: first.whatsappVerified?.BOOL === true },
@@ -2773,6 +2785,10 @@ async function updateAdminTrainer(event: Parameters<APIGatewayProxyHandler>[0]) 
       ...added.map(city => ({ Put: { TableName: tableName, Item: { ...sharedItem, city: { S: city } }, ConditionExpression: 'attribute_not_exists(city) AND attribute_not_exists(trainerId)' } })),
       ...removed.map(city => ({ Delete: { TableName: tableName, Key: { city: { S: city }, trainerId: { S: trainerId } } } })),
     ]
+    if (first.pessoa_id?.S && first.user_id?.S && process.env.FITPESO_PERSONAL_V2_TABLE) {
+      const linked = (await dynamodb.send(new GetItemCommand({ TableName: process.env.FITPESO_PERSONAL_V2_TABLE, Key: { personal_id: { S: trainerId } }, ConsistentRead: true }))).Item
+      if (linked?.user_id?.S === first.user_id.S) transaction.push({ Update: { TableName: process.env.FITPESO_PERSONAL_V2_TABLE, Key: { personal_id: { S: trainerId } }, UpdateExpression: 'SET graduacao = :g, cidade = :city', ConditionExpression: 'user_id = :u', ExpressionAttributeValues: { ':g': sharedItem.graduacao, ':city': { S: cities[0] }, ':u': first.user_id } } })
+    }
     for (const academyId of academyLinks.ids.filter(id => !oldAcademyIds.includes(id))) {
       transaction.push({ Put: { TableName: linksTable,
         Item: { trainerId: { S: trainerId }, academyId: { S: academyId } },

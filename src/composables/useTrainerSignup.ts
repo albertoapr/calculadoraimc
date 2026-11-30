@@ -44,6 +44,7 @@ export function useTrainerSignup(options: {
     cities: [] as string[],
     instagram: '',
     cref: '',
+    graduacao: 'graduado' as 'graduado' | 'pos_graduado',
     academias: [] as string[],
   })
 
@@ -324,6 +325,7 @@ export function useTrainerSignup(options: {
         ...(newAcademies.length ? { newAcademies } : {}),
         instagram,
         ...(cref ? { cref } : {}),
+        graduacao: cref ? trainerForm.graduacao : 'estagiario' as const,
         ...(referralCode.value ? { referralCode: referralCode.value } : {}),
         ...(account?.googleCredential ? { googleCredential: account.googleCredential } : {}),
       }

@@ -170,6 +170,15 @@ const cityOptions = computed(() => {
         <span class="field-label">CREF (opcional)</span>
         <input v-model="adminTrainerForm.cref" maxlength="40" placeholder="000000-G/RJ (opcional)" />
       </label>
+      <label class="field field-wide">
+        <span class="field-label">Graduação</span>
+        <select v-if="adminTrainerForm.cref.trim()" v-model="adminTrainerForm.graduacao">
+          <option value="graduado">Graduado</option>
+          <option value="pos_graduado">Pós-graduado</option>
+        </select>
+        <input v-else value="Estagiário" readonly />
+        <small v-if="!adminTrainerForm.cref.trim()">Sem CREF, o cadastro será classificado como estagiário.</small>
+      </label>
       <label class="field">
         <span class="field-label">Instagram</span>
         <input

@@ -1029,6 +1029,10 @@ export function useFitpesoApp() {
   }
 
   function goHome() {
+    if (personAccount.value && !selectableProfiles.value.length && !customerSignedInName.value && !trainerSignedInId.value) {
+      void router.replace('/meus-perfis')
+      return
+    }
     const returnPath = safeReturnPath(router.currentRoute.value.query.redirect)
     if (returnPath && (customerSignedInName.value || trainerSignedInId.value)) {
       void router.replace(returnPath)
@@ -1426,6 +1430,13 @@ export function useFitpesoApp() {
     { immediate: true },
   )
 
+  const removePendingProfileGuard = router.beforeEach(to => {
+    if (personAccount.value && !selectableProfiles.value.length && !customerSignedInName.value && !trainerSignedInId.value &&
+        to.path !== '/meus-perfis' && !(to.path === '/cadastro/personal' && (pendingPersonTrainer || Boolean(to.query.betaSignupCode))))
+      return '/meus-perfis'
+  })
+  onUnmounted(removePendingProfileGuard)
+
   onMounted(() => {
     if (viewMode.value === 'home' && isRootHome.value && homeCity.value) {
       publicTrainerCity.value = homeCity.value
@@ -1444,6 +1455,7 @@ export function useFitpesoApp() {
           else sessionStorage.removeItem('fitpeso-person-session')
         } catch { sessionStorage.removeItem('fitpeso-person-session') }
       }
+      if (personAccount.value && !selectableProfiles.value.length && !customerSignedInName.value && !trainerSignedInId.value && !router.currentRoute.value.query.betaSignupCode) await router.replace('/meus-perfis')
       const opened = new URL(window.location.href)
       if (opened.searchParams.has('betaSignupCode')) {
         await startBetaTrainerSignupFromLink()

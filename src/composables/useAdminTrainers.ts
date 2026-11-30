@@ -18,6 +18,7 @@ function emptyTrainerForm() {
     dateOfBirth: '',
     sex: 'feminino',
     cref: '',
+    graduacao: 'graduado' as 'graduado' | 'pos_graduado',
     instagram: '@',
     slug: '',
     cities: ['Mesquita'] as string[],
@@ -118,6 +119,7 @@ export function useAdminTrainers(options: {
       dateOfBirth: trainer.dateOfBirth,
       sex: trainer.sex || 'feminino',
       cref: trainer.cref,
+      graduacao: trainer.graduacao === 'pos_graduado' ? 'pos_graduado' : 'graduado',
       instagram: trainer.instagram,
       slug: trainer.slug,
       cities: [...trainer.cities],
@@ -221,6 +223,7 @@ export function useAdminTrainers(options: {
   function trainerPayload(active = adminTrainerForm.active) {
     return {
       ...adminTrainerForm,
+      graduacao: adminTrainerForm.cref.trim() ? adminTrainerForm.graduacao : 'estagiario' as const,
       active,
       academias: adminTrainerForm.academias
         .split(',')

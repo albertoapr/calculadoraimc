@@ -48,6 +48,7 @@ export interface Personal {
   user_id: EntityId
   trainer_id_legado?: string
   cref?: string
+  graduacao?: 'estagiario' | 'graduado' | 'pos_graduado'
   cidade?: string
   academias?: string[]
   instagram?: string

@@ -47,7 +47,8 @@ const { role: phoneRole, phone, name, link, verified, busy, error, cancel, start
         <span v-if="activeRole === 'PERSONAL'">Perfil atual</span>
       </button>
       <button v-if="selectableProfiles.some(p => p.tipo === 'ADMIN')" type="button" class="person-profile-option" :disabled="personProfilesBusy" @click="selectIdentityProfile('ADMIN')">Acessar perfil administrativo</button>
-      <button type="button" class="secondary-button" @click="goHome()">Decidir depois</button>
+      <p v-if="!selectableProfiles.length" role="status">Escolha e conclua um perfil para finalizar seu cadastro.</p>
+      <button v-else type="button" class="secondary-button" @click="goHome()">Voltar</button>
       </template>
     </template>
     <template v-else-if="!personProfilesBusy">

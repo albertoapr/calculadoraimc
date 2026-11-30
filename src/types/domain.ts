@@ -54,6 +54,7 @@ export type EligibleTrainer = {
   slug: string
   instagram?: string
   cref?: string
+  graduacao?: Graduacao
   sex?: string
   gender?: string
   academias?: string[]
@@ -108,6 +109,8 @@ export type TrainerReceivedRequest = {
   token: string
 }
 
+export type Graduacao = 'estagiario' | 'graduado' | 'pos_graduado'
+
 export type EditableProfile = {
   trainerId?: string
   city?: string
@@ -128,6 +131,7 @@ export type EditableProfile = {
   dateOfBirth: string
   instagram: string
   cref: string
+  graduacao?: Graduacao
   slug: string
   academias: string[]
 }
@@ -152,6 +156,7 @@ export type TrainerAccountProfile = IdentitySyncState & {
   dateOfBirth?: string
   instagram?: string
   cref?: string
+  graduacao?: Graduacao
   sex?: string
   slug?: string
   academias?: string[]
@@ -167,6 +172,7 @@ export type AdminTrainer = {
   dateOfBirth: string
   sex: string
   cref: string
+  graduacao?: Graduacao
   instagram: string
   slug: string
   cities: string[]

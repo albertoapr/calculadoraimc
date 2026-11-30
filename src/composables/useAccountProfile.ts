@@ -45,6 +45,7 @@ export function useAccountProfile(options: AccountProfileOptions) {
     dateOfBirth: '',
     instagram: '',
     cref: '',
+    graduacao: 'graduado',
     slug: '',
     academias: [],
     tagline: '',
@@ -77,6 +78,7 @@ export function useAccountProfile(options: AccountProfileOptions) {
     result.dateOfBirth = profile.dateOfBirth ?? ''
     result.instagram = 'instagram' in profile ? (profile.instagram ?? '') : ''
     result.cref = 'cref' in profile ? (profile.cref ?? '') : ''
+    result.graduacao = 'graduacao' in profile && profile.graduacao === 'pos_graduado' ? 'pos_graduado' : 'graduado'
     result.slug = 'slug' in profile ? (profile.slug ?? '') : ''
     result.academias = 'academias' in profile ? [...(profile.academias ?? [])] : []
     result.tagline = 'tagline' in profile ? (profile.tagline ?? '') : ''
@@ -163,7 +165,7 @@ export function useAccountProfile(options: AccountProfileOptions) {
       if (trainer && !isValidFormattedCref(cref)) throw new Error('Informe um CREF no formato 072573-G/RJ ou deixe em branco.')
       if (trainer && !isValidInstagramHandle(instagram, true)) throw new Error('Informe o Instagram no formato @usuario.')
       const profile = await updateAccountProfile(type, token, trainer
-        ? { name, dateOfBirth: birth, ...(slug ? { slug } : {}), ...(values.sex ? { sex: values.sex } : {}), instagram, cref, academias: values.academias, academyIds: values.academyIds, cities: values.cities,
+        ? { name, dateOfBirth: birth, ...(slug ? { slug } : {}), ...(values.sex ? { sex: values.sex } : {}), instagram, cref, graduacao: cref ? (values.graduacao === 'pos_graduado' ? 'pos_graduado' : 'graduado') : 'estagiario', academias: values.academias, academyIds: values.academyIds, cities: values.cities,
             tagline: values.tagline, aboutMe: values.aboutMe, education: values.education, workingMethod: values.workingMethod, pricing: values.pricing }
         : { name, sex: values.sex as 'masculino' | 'feminino', ...(values.heightCm !== undefined ? { heightCm: values.heightCm } : {}), ...(birth ? { dateOfBirth: birth } : {}) })
       if (generation !== currentGeneration || !options.isViewOpen() || options.getToken(type) !== token) return

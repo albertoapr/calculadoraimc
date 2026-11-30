@@ -158,6 +158,10 @@ async function ensureUserRole(pessoaId: string, role: UserRole) {
 }
 
 async function ensureSpecificProfile(env: string, key: string, id: string, userId: string, extras: Record<string, { S: string }>) {
+  if (env === 'FITPESO_PERSONAL_V2_TABLE' && extras.cidade) {
+    const legacy = (await db.send(new GetItemCommand({ TableName: table('TRAINERS_TABLE'), Key: { city: extras.cidade, trainerId: { S: id } }, ConsistentRead: true }))).Item
+    if (legacy) extras = { ...extras, graduacao: { S: !legacy.cref?.S?.trim() ? 'estagiario' : legacy.graduacao?.S === 'pos_graduado' ? 'pos_graduado' : 'graduado' } }
+  }
   try {
     await db.send(new PutItemCommand({
       TableName: table(env),
@@ -170,6 +174,7 @@ async function ensureSpecificProfile(env: string, key: string, id: string, userI
       TableName: table(env), Key: { [key]: { S: id } }, ConsistentRead: true,
     }))
     if (existing.Item?.user_id?.S !== userId) throw new Error('LEGACY_PROFILE_CONFLICT')
+    if (extras.graduacao && !existing.Item?.graduacao?.S) await db.send(new UpdateItemCommand({ TableName: table(env), Key: { [key]: { S: id } }, UpdateExpression: 'SET graduacao = if_not_exists(graduacao, :g)', ConditionExpression: 'user_id = :u', ExpressionAttributeValues: { ':g': extras.graduacao, ':u': { S: userId } } }))
   }
 }
 

@@ -308,6 +308,15 @@ async function shareTrainerReferral() {
             placeholder="072573-G/RJ"
           />
         </label>
+        <label class="field field-wide">
+        <span class="field-label">Graduação</span>
+        <select v-if="editingProfile.cref.trim()" v-model="editingProfile.graduacao">
+          <option value="graduado">Graduado</option>
+          <option value="pos_graduado">Pós-graduado</option>
+        </select>
+        <input v-else value="Estagiário" readonly />
+        <small v-if="!editingProfile.cref.trim()">Sem CREF, o cadastro será classificado como estagiário.</small>
+      </label>
         <label class="field field-wide" for="profile-education">
           <span class="field-label">Formação e especializações</span>
           <textarea id="profile-education" v-model="editingProfile.education" maxlength="1500" rows="4" placeholder="Graduação, especializações e certificações" />

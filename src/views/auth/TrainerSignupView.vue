@@ -287,6 +287,19 @@ function submitSignup() {
         <small>{{ trainerForm.academias.length }}/5 academias</small>
         <small>Cidades de atuação: {{ actingCities.join(', ') || 'Nenhuma cidade selecionada' }} (até 2)</small>
       </details>
+      <label class="field field-wide" for="trainer-cref">
+        <span class="field-label">CREF (opcional)</span>
+        <input id="trainer-cref" v-model="trainerForm.cref" maxlength="40" placeholder="000000-G/RJ" />
+      </label>
+      <label class="field field-wide">
+        <span class="field-label">Graduação</span>
+        <select v-if="trainerForm.cref.trim()" v-model="trainerForm.graduacao">
+          <option value="graduado">Graduado</option>
+          <option value="pos_graduado">Pós-graduado</option>
+        </select>
+        <input v-else value="Estagiário" readonly />
+        <small v-if="!trainerForm.cref.trim()">Sem CREF, o cadastro será classificado como estagiário.</small>
+      </label>
       <details class="field-wide optional-signup-section">
         <summary>Outros dados (opcional)</summary>
         <label class="field field-wide" for="trainer-sex">
