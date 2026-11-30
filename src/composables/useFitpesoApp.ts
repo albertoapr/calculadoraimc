@@ -136,10 +136,8 @@ export function useFitpesoApp() {
     }
   }
 
-  // Administracao depende do perfil selecionado, nao somente da permissao legada.
-  // Contas antigas ainda nao migradas preservam a autorizacao administrativa.
-  const actingAsAdmin = computed(() => customerIsAdmin.value &&
-    (activeRole.value === 'ADMIN' || !selectableProfiles.value.some(profile => profile.tipo === 'ADMIN')))
+  // A permissao administrativa da conta nao substitui o perfil ativo da sessao.
+  const actingAsAdmin = computed(() => customerIsAdmin.value && activeRole.value === 'ADMIN')
 
   const { theme } = useTheme()
 
