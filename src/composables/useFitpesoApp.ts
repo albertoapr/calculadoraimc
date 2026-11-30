@@ -412,11 +412,7 @@ export function useFitpesoApp() {
     renderGoogleButton,
     beginCustomerSignup: (contact) => openCustomerSignupFromLogin(contact),
     applyPersonSession: async token => {
-      const account = await loadPersonAccount(token)
-      applyPersonAccount(token, account, true)
-      showCustomerLogin.value = false
-      showCustomerSignup.value = false
-      viewMode.value = 'person-profiles'
+      await completePersonLogin(token)
     },
     goHome,
     returnToRequestFormAfterLogin,
@@ -803,11 +799,7 @@ export function useFitpesoApp() {
     if (googleProfileTarget.value === 'customer' || googleProfileTarget.value === 'client') {
       try {
         const token = await loginPersonGoogle(response.credential)
-        const account = await loadPersonAccount(token)
-        applyPersonAccount(token, account, true)
-        showCustomerLogin.value = false
-        showCustomerSignup.value = false
-        viewMode.value = 'person-profiles'
+        await completePersonLogin(token)
         return
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 404) {
@@ -1068,7 +1060,7 @@ export function useFitpesoApp() {
     if (confirmed && personAccount.value) {
       showCustomerSignup.value = false
       showCustomerLogin.value = false
-      viewMode.value = 'person-profiles'
+      void continuePersonLogin()
       return
     }
     if (requestLoginReturn.value && confirmed) {
@@ -1337,6 +1329,24 @@ export function useFitpesoApp() {
       profileChoiceRequired.value = false
     }
   }
+  // Login and profile management are distinct: only a new account needs to add a role.
+  async function continuePersonLogin() {
+    const profiles = selectableProfiles.value
+    if (profiles.length === 1) {
+      await selectIdentityProfile(profiles[0].tipo)
+      if (!profileSwitchError.value && activeRole.value) return
+    }
+    // Keep the existing login destination, including an unfinished training request.
+    const redirect = safeReturnPath(router.currentRoute.value.query.redirect) ||
+      (requestLoginReturn.value ? '/solicitar-treinamento' : '')
+    await router.replace({ path: '/meus-perfis', query: redirect ? { redirect } : undefined })
+  }
+  async function completePersonLogin(token: string) {
+    const account = await loadPersonAccount(token)
+    applyPersonAccount(token, account, true)
+    await continuePersonLogin()
+  }
+
   async function refreshPersonAccount() {
     if (!personSessionToken) return
     const token = personSessionToken
@@ -1455,8 +1465,11 @@ export function useFitpesoApp() {
           else sessionStorage.removeItem('fitpeso-person-session')
         } catch { sessionStorage.removeItem('fitpeso-person-session') }
       }
-      if (personAccount.value && !selectableProfiles.value.length && !customerSignedInName.value && !trainerSignedInId.value && !router.currentRoute.value.query.betaSignupCode) await router.replace('/meus-perfis')
       const opened = new URL(window.location.href)
+      if (personAccount.value && !customerSignedInName.value && !trainerSignedInId.value &&
+          !['betaSignupCode', 'whatsappLoginCode', 'emailLoginCode'].some(key => opened.searchParams.has(key))) {
+        await continuePersonLogin()
+      }
       if (opened.searchParams.has('betaSignupCode')) {
         await startBetaTrainerSignupFromLink()
       } else if (opened.searchParams.has('whatsappLoginCode')) {

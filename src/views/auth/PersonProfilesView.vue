@@ -1,16 +1,18 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
-const { personAccount, personPhone, personProfilesBusy, personProfilesError, selectableProfiles, activeRole, activatePersonProfile, selectIdentityProfile, openPersonProfiles, goHome } = useFitpesoContext()
+const { personAccount, personPhone, personProfilesBusy, personProfilesError, profileSwitchBusy, profileSwitchError, selectableProfiles, activeRole, activatePersonProfile, selectIdentityProfile, openPersonProfiles, goHome } = useFitpesoContext()
+const choosingLoginProfile = computed(() => !activeRole.value && selectableProfiles.value.length > 0)
 const { role: phoneRole, phone, name, link, verified, busy, error, cancel, start, poll, finish } = personPhone
 </script>
 <template>
   <section class="form person-profiles" aria-labelledby="page-title">
-    <header class="hero"><h1 id="page-title">Meus perfis</h1>
+    <header class="hero"><h1 id="page-title">{{ choosingLoginProfile ? 'Escolha seu perfil' : 'Meus perfis' }}</h1>
       <p v-if="personAccount">Olá{{ personAccount.name ? ', ' + personAccount.name : '' }}! Escolha como deseja utilizar a FitPeso.</p>
       <p v-else>Entre na sua conta para gerenciar seus perfis.</p>
     </header>
     <p v-if="personProfilesBusy" role="status">Carregando…</p>
-    <p v-if="personProfilesError" role="alert">{{ personProfilesError }}</p>
+    <p v-if="personProfilesError || profileSwitchError" role="alert">{{ personProfilesError || profileSwitchError }}</p>
     <template v-if="personAccount">
       <div class="identity-summary">
         <img v-if="personAccount.photo" :src="personAccount.photo" alt="" width="48" height="48" referrerpolicy="no-referrer" />
@@ -36,19 +38,19 @@ const { role: phoneRole, phone, name, link, verified, busy, error, cancel, start
         <button type="button" class="secondary-button" @click="cancel">Cancelar</button>
       </section>
       <template v-else>
-      <button type="button" class="person-profile-option" :disabled="personProfilesBusy" @click="activatePersonProfile('CLIENTE')">
+      <button v-if="!choosingLoginProfile || selectableProfiles.some(p => p.tipo === 'CLIENTE')" type="button" class="person-profile-option" :disabled="personProfilesBusy || profileSwitchBusy" @click="activatePersonProfile('CLIENTE')">
         <strong>{{ selectableProfiles.some(p => p.tipo === 'CLIENTE') ? 'Acessar perfil de cliente' : '+ Adicionar perfil de cliente' }}</strong>
         <small>Encontre profissionais e contrate treinamentos.</small>
         <span v-if="activeRole === 'CLIENTE'">Perfil atual</span>
       </button>
-      <button type="button" class="person-profile-option" :disabled="personProfilesBusy" @click="activatePersonProfile('PERSONAL')">
+      <button v-if="!choosingLoginProfile || selectableProfiles.some(p => p.tipo === 'PERSONAL')" type="button" class="person-profile-option" :disabled="personProfilesBusy || profileSwitchBusy" @click="activatePersonProfile('PERSONAL')">
         <strong>{{ selectableProfiles.some(p => p.tipo === 'PERSONAL') ? 'Acessar perfil de personal' : '+ Adicionar perfil de personal' }}</strong>
         <small>Divulgue seus serviços e receba solicitações.</small>
         <span v-if="activeRole === 'PERSONAL'">Perfil atual</span>
       </button>
-      <button v-if="selectableProfiles.some(p => p.tipo === 'ADMIN')" type="button" class="person-profile-option" :disabled="personProfilesBusy" @click="selectIdentityProfile('ADMIN')">Acessar perfil administrativo</button>
+      <button v-if="selectableProfiles.some(p => p.tipo === 'ADMIN')" type="button" class="person-profile-option" :disabled="personProfilesBusy || profileSwitchBusy" @click="selectIdentityProfile('ADMIN')">Acessar perfil administrativo</button>
       <p v-if="!selectableProfiles.length" role="status">Escolha e conclua um perfil para finalizar seu cadastro.</p>
-      <button v-else type="button" class="secondary-button" @click="goHome()">Voltar</button>
+      <button v-else-if="!choosingLoginProfile" type="button" class="secondary-button" @click="goHome()">Voltar</button>
       </template>
     </template>
     <template v-else-if="!personProfilesBusy">
