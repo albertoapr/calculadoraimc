@@ -6317,6 +6317,69 @@
           }
         }
       }
+    },
+    "/api/auth/person-accept-legal": {
+      "post": {
+        "operationId": "acceptPersonLegal",
+        "summary": "Registrar aceite dos termos e ciência da política de privacidade",
+        "description": "Exige sessão autenticada da pessoa. O servidor registra a versão vigente e data, sem duplicar o aceite da mesma versão.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "termsVersion",
+                  "privacyVersion",
+                  "acceptTerms",
+                  "acknowledgePrivacy"
+                ],
+                "properties": {
+                  "termsVersion": {
+                    "type": "string",
+                    "const": "2026-12-01.1"
+                  },
+                  "privacyVersion": {
+                    "type": "string",
+                    "const": "2026-12-01.1"
+                  },
+                  "acceptTerms": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "acknowledgePrivacy": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aceite registrado"
+          },
+          "400": {
+            "description": "Versões incorretas ou aceite incompleto"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "409": {
+            "description": "Cadastro alterado"
+          },
+          "503": {
+            "description": "Serviço indisponível"
+          }
+        }
+      }
     }
   },
   "components": {

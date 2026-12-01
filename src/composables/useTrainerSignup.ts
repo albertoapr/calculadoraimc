@@ -272,7 +272,6 @@ export function useTrainerSignup(options: {
 
   async function sendTrainerSignup(newAcademies: AcademyWrite[] = [], academyIds: string[] = []) {
     if (disposed || trainerSubmitting.value || trainerVerificationPending.value) return
-    if (!trainerLegalInherited.value && (!trainerAcceptTerms.value || !trainerAcknowledgePrivacy.value)) { trainerStatus.value = 'Aceite os termos e confirme a leitura da política de privacidade.'; return }
     stopTrainerVerification()
     trainerStatus.value = ''
     trainerVerificationLink.value = ''
@@ -313,6 +312,7 @@ export function useTrainerSignup(options: {
       trainerStatus.value = validationError
       return
     }
+    if (!trainerLegalInherited.value && (!trainerAcceptTerms.value || !trainerAcknowledgePrivacy.value)) { trainerStatus.value = 'Aceite os termos e confirme a leitura da política de privacidade.'; return }
 
     const controller = new AbortController()
     registrationRequest = controller

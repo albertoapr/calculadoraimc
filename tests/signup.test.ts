@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { effectScope, ref } from 'vue'
 import { useCustomerSignup } from '../src/composables/useCustomerSignup'
 import { useTrainerSignup } from '../src/composables/useTrainerSignup'
+import { LEGAL_VERSIONS } from '../shared/legal-versions'
 
 test('signup modules preserve registration contracts, validation and confirmation lifecycle', async (t) => {
   const originalFetch = globalThis.fetch
@@ -142,6 +143,8 @@ test('signup modules preserve registration contracts, validation and confirmatio
       assert.equal(p.betaTrainerSignupToken.value, body.sessionToken)
       assert.equal(p.trainerVerificationLink.value, '')
       assert.equal(p.trainerForm.name, displayName)
+      p.trainerAcceptTerms.value = true
+      p.trainerAcknowledgePrivacy.value = true
       return body.sessionToken
     }
 
@@ -160,10 +163,17 @@ test('signup modules preserve registration contracts, validation and confirmatio
       p.referralCode.value = 'FP' + 'A'.repeat(32)
       status = 201
       reply = { registered: true, sessionToken: 'B'.repeat(43), slug: 'jose-maria-silva' }
+      p.trainerAcknowledgePrivacy.value = false
+      const beforeAcceptance = calls.length
+      await p.sendTrainerSignup()
+      assert.equal(calls.length, beforeAcceptance)
+      assert.match(p.trainerStatus.value, /Aceite os termos/)
+      p.trainerAcknowledgePrivacy.value = true
       await p.sendTrainerSignup()
       assert.match(calls.at(-1)!.url, /\/api\/auth\/beta-trainer-signup\/complete$/)
       const body = JSON.parse(String(calls.at(-1)!.init?.body))
       assert.equal(body.onboardingSessionToken, proof)
+      assert.deepEqual(body.legalAcceptance, { termsVersion: LEGAL_VERSIONS.terms, privacyVersion: LEGAL_VERSIONS.privacy, acceptTerms: true, acknowledgePrivacy: true })
       assert.equal(body.name, 'José Maria Silva')
       assert.equal(body.referralCode, p.referralCode.value)
       assert.equal(body.slug, undefined)

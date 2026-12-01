@@ -111,10 +111,10 @@ Regra: o endereço inicial é gerado automaticamente, mas o profissional pode pe
 
 | ID | Tarefa | Status |
 |---|---|---|
-| 9.1 | Termos de uso | Pendente |
-| 9.2 | Política de privacidade | Pendente |
-| 9.3 | Aceite obrigatório | Pendente |
-| 9.4 | Registrar data e versão | Pendente |
+| 9.1 | Termos de uso | Minuta implementada — revisão jurídica |
+| 9.2 | Política de privacidade | Minuta implementada — revisão jurídica |
+| 9.3 | Aceite obrigatório | Implementado no cadastro — validar |
+| 9.4 | Registrar data e versão | Implementado no cadastro — validar |
 | 9.5 | Revisar segurança das APIs | Pendente |
 | 9.6 | Procedimento efetivo de exclusão | Pendente |
 | 9.7 | Reativação | Pendente |
@@ -206,3 +206,7 @@ Página personalizada usa a imagem padrão da home quando não há banner ou a i
 ## Histórico — etapa 8, divulgação do perfil
 
 Seções vazias (inclusive espaços) são ocultadas. Em Meu cadastro > Minha página profissional, o personal pode visualizar o endereço publicado em nova aba, compartilhar pelo WhatsApp ou copiar o link. Os links usam somente o slug persistido, nunca rascunhos; a capa padrão também aparece no editor. Como Amplify hospeda uma SPA estática, o compartilhamento usa uma rota pública HTML do API Gateway (`/api/trainers/share/{slug}`), com Open Graph gerado no servidor, nome e categoria, subtítulo/apresentação, imagem padrão estável e redirecionamento no navegador para a página normal no ambiente correto. O HTML escapa dados do perfil e não inclui contatos ou credenciais. Perfis inativos ou sem confirmação não geram prévia. A prévia usa a imagem padrão, não o banner particular; uma URL de compartilhamento no próprio domínio e imagem personalizada podem ser melhorias posteriores. Sem alteração nas regras de habilitação ou nas tabelas. Validar build, imagem estática e prévia real no WhatsApp (cache externo) antes de divulgar. Etapa 9 permanece pendente.
+
+## Histórico — etapa 9.1 a 9.4, termos e privacidade
+
+Minutas versionadas em `public/legal/`, disponíveis no rodapé e inscrição. Versões centralizadas em `shared/legal-versions.ts`; não editar documentos publicados, criar nova versão e preservar arquivo antigo. Após confirmar identidade por e-mail/Google, antes de criar perfil, a pessoa precisa aceitar termos e confirmar ciência da política (não equivale a consentimento geral LGPD). API autenticada `/api/auth/person-accept-legal` grava data UTC do servidor, versões, origem e histórico na pessoa; tentativas concorrentes da mesma versão não duplicam registros. Criação de cliente e personal a partir da pessoa exige aceite vigente no backend, inclusive condição transacional. Cadastro independente iniciado pela Beta exige dois checkboxes e grava recibo na linha profissional; cadastro legado direto exige objeto legalAcceptance, e integrações antigas devem atualizar o contrato. Cadastros administrativos não podem registrar aceite em nome do titular. O fluxo de criação inicial de pessoa sem perfil continua possível antes do aceite (autenticação não é contratação). Ao gerenciar perfis, pessoas existentes sem aceite são solicitadas; não há bloqueio global de sessões legadas, nem migração automática de recibos legados para pessoa, que precisam de revisão na etapa 9.5. Não houve alteração de chaves ou criação de tabela. Bases: Lei 13.709/2018, arts. 7, 9, 11, 18 e 46; Lei 8.078/1990, art. 49. Antes da main, validar titular/controlador, contato, bases legais e fluxos efetivos, menores, avaliação corporal, retenção, transferências internacionais, cancelamento e pagamentos, revisar juridicamente e versionar texto definitivo. Não considerar a minuta prova de conformidade. Segurança geral, exclusão efetiva, reativação, política de reaceite para usuários antigos e testes de integração/deploy continuam pendentes.
