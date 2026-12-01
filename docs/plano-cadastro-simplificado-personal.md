@@ -100,12 +100,12 @@ Regra: o endereço inicial é gerado automaticamente, mas o profissional pode pe
 
 | ID | Tarefa | Status |
 |---|---|---|
-| 8.1 | Disponibilizar após confirmação, observando habilitação | Pendente |
-| 8.2 | Capa padrão | Pendente |
-| 8.3 | Ocultar seções vazias | Pendente |
-| 8.4 | Compartilhar minha página | Pendente |
-| 8.5 | Visualizar minha página | Pendente |
-| 8.6 | Prévia no WhatsApp | Pendente |
+| 8.1 | Disponibilizar após confirmação, observando habilitação | Implementado |
+| 8.2 | Capa padrão | Implementado |
+| 8.3 | Ocultar seções vazias | Implementado |
+| 8.4 | Compartilhar minha página | Implementado |
+| 8.5 | Visualizar minha página | Implementado |
+| 8.6 | Prévia no WhatsApp | Implementado — validar no WhatsApp |
 
 ## Etapa 9 — Termos, privacidade e segurança
 
@@ -202,3 +202,7 @@ Conta ativa e completude não equivalem à habilitação. Situações derivadas:
 ## Histórico — etapa 8, capa e contratação direta
 
 Página personalizada usa a imagem padrão da home quando não há banner ou a imagem personalizada falha. Treine comigo foi movido para antes das seções expansíveis; continua restrito à habilitação da etapa 7. A API pública retorna cidades habilitadas do profissional. O fluxo de treinamento usa a cidade preferida se atendida, ou a primeira cidade disponível do profissional, carrega a lista elegível e pré-seleciona somente o personal da página. Quando possível sugere academia vinculada; sem academia, o cliente escolhe o local. Seleção permanece em locais compatíveis e é invalidada na mudança de cidade. O rascunho existente armazena os IDs durante a autenticação. Teste de entrada direta acrescentado, execução e validação visual pendentes.
+
+## Histórico — etapa 8, divulgação do perfil
+
+Seções vazias (inclusive espaços) são ocultadas. Em Meu cadastro > Minha página profissional, o personal pode visualizar o endereço publicado em nova aba, compartilhar pelo WhatsApp ou copiar o link. Os links usam somente o slug persistido, nunca rascunhos; a capa padrão também aparece no editor. Como Amplify hospeda uma SPA estática, o compartilhamento usa uma rota pública HTML do API Gateway (`/api/trainers/share/{slug}`), com Open Graph gerado no servidor, nome e categoria, subtítulo/apresentação, imagem padrão estável e redirecionamento no navegador para a página normal no ambiente correto. O HTML escapa dados do perfil e não inclui contatos ou credenciais. Perfis inativos ou sem confirmação não geram prévia. A prévia usa a imagem padrão, não o banner particular; uma URL de compartilhamento no próprio domínio e imagem personalizada podem ser melhorias posteriores. Sem alteração nas regras de habilitação ou nas tabelas. Validar build, imagem estática e prévia real no WhatsApp (cache externo) antes de divulgar. Etapa 9 permanece pendente.

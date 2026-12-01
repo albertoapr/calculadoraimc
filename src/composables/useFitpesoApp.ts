@@ -1434,11 +1434,16 @@ export function useFitpesoApp() {
   }
 
   watch(
-    [() => router.currentRoute.value.path, publicTrainerAcademyDetails, publicTrainerCity, academyRouteError],
-    ([path, details, city, routeError]) => {
+    [() => router.currentRoute.value.path, publicTrainerAcademyDetails, publicTrainerCity, academyRouteError, publicTrainer, trainerProfileFailed],
+    ([path, details, city, routeError, trainer, trainerFailed]) => {
+      if (path.startsWith('/personal/') || path.startsWith('/p/')) {
+        const currentTrainer = trainer && (trainerSlugFromPath.value === trainer.slug || trainerIdFromPath.value === trainer.trainerId) ? trainer : undefined
+        updatePageSeo('trainer', { trainer: currentTrainer, notFound: trainerFailed })
+        return
+      }
       const directory = path === '/profissionais' || Boolean(parseAcademyPath(path))
       updatePageSeo(
-        path === '/' || path.startsWith('/personal/') || path.startsWith('/p/')
+        path === '/'
           ? 'home'
           : directory
             ? 'directory'
