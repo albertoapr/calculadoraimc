@@ -81,12 +81,12 @@ Regra: o endereço inicial é gerado automaticamente, mas o profissional pode pe
 
 | ID | Tarefa | Status |
 |---|---|---|
-| 6.1 | Percentual de preenchimento | Pendente |
-| 6.2 | Barra de progresso | Pendente |
-| 6.3 | Informações pendentes | Pendente |
-| 6.4 | Indicador por seção | Pendente |
-| 6.5 | Botão Completar meu perfil | Pendente |
-| 6.6 | Orientar sobre benefícios | Pendente |
+| 6.1 | Percentual de preenchimento | Implementado |
+| 6.2 | Barra de progresso | Implementado |
+| 6.3 | Informações pendentes | Implementado |
+| 6.4 | Indicador por seção | Implementado |
+| 6.5 | Botão Completar meu perfil | Implementado |
+| 6.6 | Orientar sobre benefícios | Implementado |
 
 ## Etapa 7 — Situação do perfil profissional
 
@@ -190,3 +190,7 @@ A inscrição inicial passa a exigir somente e-mail confirmado por link ou crede
 ## Histórico — etapa 5, Meu cadastro progressivo
 
 Meu cadastro do PERSONAL organizado em dez seções sanfonadas, reutilizando RequestAccordionItem e as cores dos temas claro/escuro. Campos existentes de formação/especializações, CREF, cidades, academias, apresentação, metodologia, preços, capa, subtítulo e slug foram separados. Oito seções têm salvamento individual: o frontend consulta o perfil persistido antes de montar o payload completo exigido pela API legada, aplica somente o rascunho da seção escolhida e preserva os demais rascunhos locais. Fotos continuam com upload separado. Indicações mantém código/link e compartilhamento; Gerenciar conta mantém os controles existentes. O formulário de cliente continua com salvamento único. Não altera habilitação/CREF obrigatório, estrutura de dados nem regras de exclusão. A API ainda valida o perfil completo e não possui PATCH por seção; concorrência entre consulta e gravação e validações de dados legados permanecem pontos de revisão. Teste de isolamento de rascunhos acrescentado, ainda não executado. Edição da pessoa sem perfil, listagem dos indicados, percentual de preenchimento e melhorias da página pública continuam pendentes. Validar build e interface antes de promover para main.
+
+## Histórico — etapa 6, completude do perfil
+
+Barra de progresso e percentual na tela Meu cadastro do PERSONAL, com base exclusivamente no perfil retornado pela API autenticada e nos uploads confirmados. Pesos: pessoais 15 (nome 5, foto 5, nascimento 5); contatos 10 (WhatsApp confirmado 7, e-mail válido 3); profissionais 20 (categoria/CREF coerentes 10, formação e especializações 10); locais 20 (cidade); sobre mim 10; forma de trabalho 10; valores 5; página profissional 10 (slug 3, subtítulo 3, capa 4). Instagram, academia e sexo não reduzem a completude; estagiário classificado corretamente pode completar o perfil sem CREF. Formato do CREF não equivale a verificação profissional. Não há coluna adicional nem mudança nas permissões. O botão Completar meu perfil abre a primeira seção incompleta e a lista de pendências permite navegar diretamente às seções. Contas legadas sem e-mail precisarão vinculá-lo pelo fluxo de verificação, não disponível nesta edição. Testes de cálculo e separação entre rascunho e dados salvos acrescentados; validação real de build e interface pendente. Etapa 7 continua separada.

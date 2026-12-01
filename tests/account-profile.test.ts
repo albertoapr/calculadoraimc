@@ -125,6 +125,7 @@ test('account profile loads and saves customer and trainer data outside the app 
 
       await account.openMyProfile()
       assert.equal(account.editingProfile.instagram, '@joao.personal')
+      assert.ok(account.trainerCompletion.value)
       assert.deepEqual(account.editingProfile.academias, ['Academia Central'])
       assert.equal(calls.at(-1)?.url, 'https://api.test/api/trainers/profile')
 
@@ -136,6 +137,7 @@ test('account profile loads and saves customer and trainer data outside the app 
         dateOfBirth: '1985-02-20',
         instagram: '@joao.personal',
         cref: '123-G/RJ',
+        graduacao: 'graduado',
         slug: 'joao-lima',
         academias: ['Academia Central'],
         academyIds: [], cities: ['Mesquita'], tagline: '', aboutMe: '', education: '', workingMethod: '', pricing: '',
@@ -163,7 +165,9 @@ test('account profile loads and saves customer and trainer data outside the app 
         afterCustomerSave: async () => {},
       })
       await account.openMyProfile()
+      const beforeProgress = account.trainerCompletion.value!.percent
       account.editingProfile.aboutMe = 'Nova apresentação'
+      assert.equal(account.trainerCompletion.value!.percent, beforeProgress)
       account.editingProfile.pricing = 'R$ 120 por aula'
       account.editingProfile.instagram = 'rascunho inválido'
       // Another session saved a price after this form was loaded.
@@ -176,6 +180,13 @@ test('account profile loads and saves customer and trainer data outside the app 
       assert.equal(account.editingProfile.pricing, 'R$ 120 por aula')
       assert.equal(account.editingProfile.instagram, 'rascunho inválido')
       assert.equal(account.editingProfileStatus.value, 'Seção salva com sucesso.')
+      const afterSaveProgress = account.trainerCompletion.value!.percent
+      account.recordSavedTrainerMedia('another-trainer', 'googlePhotoUrl', 'https://example.com/photo.jpg')
+      assert.equal(account.trainerCompletion.value!.percent, afterSaveProgress)
+      account.recordSavedTrainerMedia('trainer-2', 'googlePhotoUrl', 'https://example.com/photo.jpg')
+      assert.equal(account.trainerCompletion.value!.percent, afterSaveProgress + 5)
+      account.recordSavedTrainerMedia('trainer-2', 'bannerUpdatedAt', '2026-11-30T00:00:00Z')
+      assert.equal(account.trainerCompletion.value!.percent, afterSaveProgress + 9)
       await account.saveTrainerSection('pricing')
       assert.equal(persisted.pricing, 'R$ 120 por aula')
       assert.equal(persisted.aboutMe, 'Nova apresentação')
