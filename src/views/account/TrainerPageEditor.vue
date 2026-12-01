@@ -4,7 +4,8 @@ import { useFitpesoContext } from '../../composables/fitpesoContext'
 import { uploadTrainerBanner } from '../../services/accountProfileService'
 import { getPublicTrainerBanner } from '../../services/profissionaisService'
 
-const { editingProfile } = useFitpesoContext()
+const { editingProfile, recordSavedTrainerMedia } = useFitpesoContext()
+const emit = defineEmits<{ uploading: [value: boolean] }>()
 const uploading = ref(false)
 const uploadError = ref('')
 const preview = ref('')
@@ -37,6 +38,8 @@ async function handleBannerFile(event: Event) {
     return
   }
   uploading.value = true
+  emit('uploading', true)
+  const trainerId = editingProfile.trainerId ?? ''
   try {
     const token = sessionStorage.getItem('fitpeso-trainer-session') ?? ''
     if (!token) throw new Error('Entre como personal para enviar a foto.')
@@ -60,6 +63,8 @@ async function handleBannerFile(event: Event) {
     if (!imageBase64 || imageBase64.length * 0.75 > 1_000_000)
       throw new Error('A imagem ficou muito grande após o ajuste. Escolha outra foto.')
     const bannerUpdatedAt = await uploadTrainerBanner(token, imageBase64)
+    if (sessionStorage.getItem('fitpeso-trainer-session') !== token || editingProfile.trainerId !== trainerId) return
+    recordSavedTrainerMedia(trainerId, 'bannerUpdatedAt', bannerUpdatedAt)
     previewGeneration += 1
     editingProfile.bannerUpdatedAt = bannerUpdatedAt
     preview.value = dataUrl
@@ -68,6 +73,7 @@ async function handleBannerFile(event: Event) {
     uploadError.value = error instanceof Error ? error.message : 'Falha no envio da foto.'
   } finally {
     uploading.value = false
+    emit('uploading', false)
   }
 }
 </script>
