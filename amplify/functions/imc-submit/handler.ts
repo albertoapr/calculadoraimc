@@ -580,10 +580,11 @@ async function getCustomerProfile(event: Parameters<APIGatewayProxyHandler>[0]) 
           name: item.nome?.S ?? '',
           googlePhotoUrl: item.googlePhotoUrl?.S ?? '',
           dateOfBirth: item.nascimento?.S ?? '',
+          email: item.email?.S ?? '',
         })
         return response(200, { authenticated: true, profile: {
           name: personFields.name, whatsapp: item.whatsapp?.S ?? '', whatsappVerified: item.whatsappVerified?.BOOL === true, accountKey: '',
-          customerId, userId, email: item.email?.S ?? '',
+          customerId, userId, email: personFields.email ?? '',
           dateOfBirth: personFields.dateOfBirth, sex: item.sexo?.S ?? '',
           heightCm: item.altura_cm?.N ? Number(item.altura_cm.N) : undefined,
           googlePhotoUrl: personFields.googlePhotoUrl,
@@ -620,17 +621,18 @@ async function getCustomerProfile(event: Parameters<APIGatewayProxyHandler>[0]) 
           : session.Item?.identityProof?.S === 'EMAIL' && session.Item.email?.S
             ? await trySyncIdentity(() => syncEmailCustomerIdentity(legacy, session.Item!.email!.S!))
             : { identityStatus: 'pending' as const }
-      const linkedPersonId = customer.Item.pessoa_id?.S
+      const linkedPersonId = identity && 'identity' in identity ? identity.identity?.pessoaId ?? customer.Item.pessoa_id?.S : customer.Item.pessoa_id?.S
       const personFields = await loadPersonFields(linkedPersonId, {
         name: customer.Item.name?.S ?? '',
         googlePhotoUrl: customer.Item.googlePhotoUrl?.S ?? '',
         dateOfBirth: customer.Item.dateOfBirth?.S ?? '',
+        email: customer.Item.email?.S ?? '',
       })
       return response(200, { authenticated: true, profile: {
         name: personFields.name,
         whatsapp,
         whatsappVerified: true,
-        email: customer.Item.email?.S ?? '',
+        email: personFields.email ?? '',
         dateOfBirth: personFields.dateOfBirth,
         sex: customer.Item.sex?.S ?? '',
         heightCm: customer.Item.heightCm?.N ? Number(customer.Item.heightCm.N) : undefined,
