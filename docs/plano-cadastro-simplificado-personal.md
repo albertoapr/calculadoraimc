@@ -92,9 +92,9 @@ Regra: o endereço inicial é gerado automaticamente, mas o profissional pode pe
 
 | ID | Tarefa | Status |
 |---|---|---|
-| 7.1 | Separar conta pendente, ativa, inativa e exclusão solicitada da disponibilidade para contratação | Pendente |
-| 7.2 | Verificar CREF antes de habilitar contratação | Pendente |
-| 7.3 | Aplicar regras nas buscas e APIs de solicitações/propostas | Pendente |
+| 7.1 | Separar conta pendente, ativa, inativa e exclusão solicitada da disponibilidade para contratação | Implementado |
+| 7.2 | Verificar CREF antes de habilitar contratação | Implementado |
+| 7.3 | Aplicar regras nas buscas e APIs de solicitações/propostas | Implementado |
 
 ## Etapa 8 — Página profissional
 
@@ -194,3 +194,7 @@ Meu cadastro do PERSONAL organizado em dez seções sanfonadas, reutilizando Req
 ## Histórico — etapa 6, completude do perfil
 
 Barra de progresso e percentual na tela Meu cadastro do PERSONAL, com base exclusivamente no perfil retornado pela API autenticada e nos uploads confirmados. Pesos: pessoais 15 (nome 5, foto 5, nascimento 5); contatos 10 (WhatsApp confirmado 7, e-mail válido 3); profissionais 20 (categoria/CREF coerentes 10, formação e especializações 10); locais 20 (cidade); sobre mim 10; forma de trabalho 10; valores 5; página profissional 10 (slug 3, subtítulo 3, capa 4). Instagram, academia e sexo não reduzem a completude; estagiário classificado corretamente pode completar o perfil sem CREF. Formato do CREF não equivale a verificação profissional. Não há coluna adicional nem mudança nas permissões. O botão Completar meu perfil abre a primeira seção incompleta e a lista de pendências permite navegar diretamente às seções. Contas legadas sem e-mail precisarão vinculá-lo pelo fluxo de verificação, não disponível nesta edição. Testes de cálculo e separação entre rascunho e dados salvos acrescentados; validação real de build e interface pendente. Etapa 7 continua separada.
+
+## Histórico — etapa 7, habilitação profissional
+
+Conta ativa e completude não equivalem à habilitação. Situações derivadas: inativo, WhatsApp pendente, estagiário, aguardando análise, aprovado e não aprovado. Somente cadastro ativo, telefone confirmado, categoria profissional e CREF formatado aprovado pelo administrador para o mesmo número pode receber novas solicitações, propostas e aceites; a aprovação é manual, não é consulta automática ao conselho. A análise registra decisão, CREF, data e administrador nos registros por cidade; alterações de CREF invalidam a decisão. API de análise separada do CRUD administrativo. Página pública permanece acessível por link para ativos confirmados, identifica estagiário e oculta contratação se indisponível. Listagem e envio Beta, seleção de clientes e novas relações comerciais filtram a habilitação, com condições transacionais nos novos envios/propostas/aceites. Nenhuma aprovação automática de legados, nenhum encerramento retroativo de atendimento. Antes de publicar em main, analisar os CREFs existentes para evitar esvaziar o catálogo. Testes adicionados, build e integração ainda pendentes. Revisar duplicidade de CREF, periodicidade de revalidação e consistência de alterações de nome pela identidade compartilhada na revisão de segurança.

@@ -6215,6 +6215,71 @@
           }
         }
       }
+    },
+    "/api/admin/trainers/{trainerId}/qualification": {
+      "put": {
+        "tags": [
+          "Administração"
+        ],
+        "summary": "Registrar análise administrativa do CREF",
+        "description": "Exige perfil ADMIN. Aprovação somente para cadastro ativo, WhatsApp confirmado e CREF válido. O CREF precisa coincidir com o cadastro salvo. Alterações de registro invalidam a aprovação.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trainerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cref",
+                  "decision"
+                ],
+                "properties": {
+                  "cref": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "APPROVED",
+                      "REJECTED",
+                      "PENDING_REVIEW"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Análise registrada"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "403": {
+            "description": "Acesso restrito"
+          },
+          "409": {
+            "description": "Cadastro alterado ou não elegível"
+          }
+        }
+      }
     }
   },
   "components": {

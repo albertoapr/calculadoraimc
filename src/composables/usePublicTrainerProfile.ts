@@ -31,9 +31,7 @@ export function usePublicTrainerProfile(router: Router) {
   const publicTrainer = ref<PublicTrainer | null>(null)
   const publicTrainerBanner = ref('')
   const personalBrandFirstName = computed(() =>
-    personalName.value.endsWith(' Personal Trainer')
-      ? personalName.value.slice(0, -' Personal Trainer'.length)
-      : '',
+    publicTrainer.value?.name?.trim().split(/\s+/)[0] ?? '',
   )
   const trainerProfileFailed = ref(false)
   let lookupId = 0

@@ -1893,7 +1893,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
     const academyNames = [...new Set([...legacyNames, ...academyLinks.names])]
     if (academyNames.length > 5) return response(400, { error: 'Selecione no máximo cinco academias.' })
     const graduacao = resolveGraduacao(cref, data.graduacao ?? existing.graduacao?.S)
-    const resetReview = rows.some(row => (row.cref?.S ?? '') !== cref)
+    const resetReview = rows.some(row => (row.cref?.S ?? '') !== cref) || auth.profile!.name !== (data.name as string).trim().replace(/\s+/g, ' ')
     const time = new Date().toISOString()
     const versionOf = (city: string) => rows.find(row => row.city?.S === city)?.updatedAt?.S
     const versionCondition = (city: string) => versionOf(city) ? ' AND updatedAt = :previousUpdatedAt' : ' AND attribute_not_exists(updatedAt)'
@@ -2686,7 +2686,7 @@ async function reviewTrainerQualification(event: Parameters<APIGatewayProxyHandl
   const decision = data?.decision
   const cref = typeof data?.cref === 'string' ? data.cref.trim().toUpperCase() : ''
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(trainerId) || !validQualificationCref(cref) ||
-      !['APPROVED', 'REJECTED', 'PENDING_REVIEW'].includes(String(decision)))
+      (decision !== 'APPROVED' && decision !== 'REJECTED' && decision !== 'PENDING_REVIEW'))
     return response(400, { error: 'Informe o CREF salvo e uma decisão válida.' })
   try {
     const table = process.env.TRAINERS_TABLE!
@@ -3778,7 +3778,8 @@ async function sendCustomerRequestToTrainers(event: Parameters<APIGatewayProxyHa
   }
   const trainerIds = rawIds as string[]
   const requestsTable = process.env.FITPESO_USER_REQUESTS_TABLE
-  if (!requestsTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
+  const trainersTable = process.env.TRAINERS_TABLE
+  if (!requestsTable || !trainersTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
   const now = Math.floor(Date.now() / 1000)
   try {
     const result = await dynamodb.send(new GetItemCommand({
@@ -3798,8 +3799,9 @@ async function sendCustomerRequestToTrainers(event: Parameters<APIGatewayProxyHa
     if (combined.length > 20) return response(409, { error: 'Limite de 20 profissionais por solicitação.' })
     const newIds = combined.filter(id => !existing.includes(id))
     if (!newIds.length) return response(200, { sent: true, added: 0, selectedTrainerIds: combined })
-    await dynamodb.send(new UpdateItemCommand({
-      TableName: requestsTable,
+    await dynamodb.send(new TransactWriteItemsCommand({ TransactItems: [
+      ...newIds.map(id => hiringCondition(trainersTable, item.city?.S ?? '', id)),
+      { Update: { TableName: requestsTable,
       Key: { requestId: { S: requestId } },
       UpdateExpression: 'SET selectedTrainerIds = :ids',
       ConditionExpression: 'clientPhone = :phone AND #lifecycle = :open AND validUntil > :now AND proposalCount < :max AND ' +
@@ -3810,10 +3812,11 @@ async function sendCustomerRequestToTrainers(event: Parameters<APIGatewayProxyHa
         ':now': { N: String(now) }, ':max': { N: '5' },
         ...(existing.length ? { ':previous': { SS: existing } } : {}),
       },
-    }))
+    } },
+    ] }))
     return response(200, { sent: true, added: newIds.length, selectedTrainerIds: combined })
   } catch (error) {
-    if (error instanceof ConditionalCheckFailedException) return response(409, { error: 'A solicitação mudou. Atualize e tente novamente.' })
+    if (error instanceof ConditionalCheckFailedException || error instanceof TransactionCanceledException) return response(409, { error: 'A solicitação mudou. Atualize e tente novamente.' })
     console.error('[imc-submit] Failed to share customer request with trainers', { errorClass: error instanceof Error ? error.name : typeof error })
     return response(503, { error: 'Não foi possível enviar a solicitação aos profissionais agora.' })
   }
