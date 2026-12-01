@@ -113,13 +113,15 @@ export function useTrainingRequest(options: {
     options.onContactReset()
   }
 
-  async function openRequestForm() {
+  let initializingDirectRequest = false
+  async function openRequestForm(target?: { trainerId: string; city: string }) {
+    initializingDirectRequest = Boolean(target)
     status.value = ''
     showRequestForm.value = true
     requestStep.value = 5
     selectingTrainersForDraft.value = false
     cancelRequestCityDetection()
-    form.city = homeCity.value
+    form.city = target?.city ?? homeCity.value
     // O controle deslizante precisa sempre começar com uma idade válida.
     if (!Number.isInteger(Number(form.age)) || Number(form.age) < 15 || Number(form.age) > 100) {
       form.age = '40'
@@ -137,17 +139,35 @@ export function useTrainingRequest(options: {
     form.preferredStartDate = trainingDate(3)
     form.withCompanion = false
     selectedTrainerIds.value = []
-    form.gymName = publicTrainerAcademy.value || defaultAcademyForCity(form.city)
+    form.gymName = target ? '' : publicTrainerAcademy.value || defaultAcademyForCity(form.city)
     form.attendsGym = Boolean(form.gymName)
     otherGymName.value = ''
     form.objective = 'Emagrecimento'
     options.onDraftStarted?.()
     viewMode.value = 'contact'
     publicTrainerCity.value = form.city
-    if (publicTrainerCity.value) void loadPublicTrainers()
+    if (target) {
+      try {
+        await loadPublicTrainers()
+        await nextTick()
+        if (viewMode.value !== 'contact' || form.city !== target.city) return
+        const trainer = publicTrainers.value.find(item => item.trainerId === target.trainerId)
+        if (!trainer || options.home.publicTrainersError.value) {
+          status.value = 'Este personal não está mais disponível nesta cidade. Selecione outro profissional.'
+          return
+        }
+        const academies = trainer.academias ?? []
+        form.gymName = academies.includes(publicTrainerAcademy.value) ? publicTrainerAcademy.value : academies[0] ?? ''
+        form.attendsGym = Boolean(form.gymName)
+        await nextTick()
+        if (viewMode.value !== 'contact' || form.city !== target.city) return
+        selectedTrainerIds.value = [target.trainerId]
+        homeSelectedTrainerIds.value = [target.trainerId]
+      } finally { initializingDirectRequest = false }
+    } else if (publicTrainerCity.value) void loadPublicTrainers()
     await nextTick()
     window.scrollTo(0, 0)
-    if (!homeCity.value) void detectRequestCity()
+    if (!target && !homeCity.value) void detectRequestCity()
   }
 
   function defaultAcademyForCity(city: string): string {
@@ -163,7 +183,7 @@ export function useTrainingRequest(options: {
     )
   }
   watch(publicTrainerAcademies, () => {
-    if (viewMode.value === 'contact' && !form.gymName) {
+    if (viewMode.value === 'contact' && !form.gymName && !initializingDirectRequest && !selectedTrainerIds.value.length) {
       form.gymName = defaultAcademyForCity(form.city)
       form.attendsGym = Boolean(form.gymName)
     }
@@ -173,6 +193,7 @@ export function useTrainingRequest(options: {
     () => form.city,
     (city) => {
       if (viewMode.value !== 'contact') return
+      if (initializingDirectRequest) return
       form.gymName = defaultAcademyForCity(city)
       form.attendsGym = Boolean(form.gymName)
       otherGymName.value = ''

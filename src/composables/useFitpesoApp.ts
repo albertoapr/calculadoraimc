@@ -680,6 +680,16 @@ export function useFitpesoApp() {
     },
     onDraftSubmitted: () => trainingDraft.clearDraft(),
   })
+  async function startTrainingRequestForPublicTrainer() {
+    const trainer = publicTrainer.value
+    if (!trainer?.canBeHired) throw new Error('Este profissional não está habilitado para contratação.')
+    await loadPublicCities()
+    if (publicTrainer.value?.trainerId !== trainer.trainerId) return
+    const cities = (trainer.cities ?? []).map(homeController.matchSupportedRequestCity).filter(Boolean)
+    const city = cities.includes(homeCity.value) ? homeCity.value : cities[0]
+    if (!city) throw new Error('Não foi possível localizar uma cidade de atendimento disponível para este personal.')
+    await openRequestForm({ trainerId: trainer.trainerId, city })
+  }
   const contactAge = computed(() => {
     if (!showRequestForm.value || form.age === '') return undefined
     const age = Number(String(form.age))
@@ -1569,6 +1579,7 @@ export function useFitpesoApp() {
     status,
     goHome,
     openRequestForm,
+    startTrainingRequestForPublicTrainer,
     returnToDraftSummary,
     openSentRequests,
     openCustomerRequests,

@@ -175,12 +175,13 @@ async function getPublicTrainerById(trainerId: string) {
   }))
   const profile = full.Item
   if (!profile || profile.active?.BOOL !== true || profile.whatsappVerified?.BOOL !== true) return null
+  const hiringCities = (await getTrainerRows(trainerId)).filter(canHireTrainer).map(row => row.city?.S ?? '').filter(Boolean)
   const shared = await loadPersonFields(profile.pessoa_id?.S, {
     name, googlePhotoUrl: googleProfilePhotoUrl(profile.googlePhotoUrl?.S), dateOfBirth: '',
   })
   return {
     trainerId, name: shared.name, googlePhotoUrl: shared.googlePhotoUrl, slug: profile.slug?.S ?? '',
-    graduacao: resolveGraduacao(profile.cref?.S ?? '', profile.graduacao?.S), ...trainerQualification(profile),
+    graduacao: resolveGraduacao(profile.cref?.S ?? '', profile.graduacao?.S), ...trainerQualification(profile), cities: [...new Set(hiringCities)],
     tagline: profile.tagline?.S ?? '',
     aboutMe: profile.aboutMe?.S ?? '',
     education: profile.education?.S ?? '',
