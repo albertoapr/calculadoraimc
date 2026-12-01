@@ -1,3 +1,4 @@
+import { hasCurrentLegalAcceptance, recordPersonLegalAcceptance } from './legal-acceptance'
 import { seedPersonFields } from './person-profile'
 /**
  * Migracao progressiva e ADITIVA de cadastros existentes.
@@ -202,11 +203,16 @@ async function linkLegacyCustomer(legacy: LegacyCustomerIdentity, pessoaId: stri
  * Apenas provas Google verificadas pela Lambda podem chamar esta operação.
  */
 export async function registerGoogleCustomerIdentity(input: {
+  legalAccepted?: boolean;
   sub: string; email: string; name: string; googlePhotoUrl?: string;
   sex?: 'masculino' | 'feminino'; heightCm?: number; dateOfBirth?: string;
 }) {
   const email = input.email.trim().toLowerCase()
   const pessoaId = await ensureGooglePerson(input.sub, email, input.name)
+  if (input.legalAccepted) {
+    const row = (await db.send(new GetItemCommand({ TableName: table('FITPESO_PESSOA_TABLE'), Key: { pessoa_id: { S: pessoaId } }, ConsistentRead: true }))).Item
+    if (!hasCurrentLegalAcceptance(row)) await recordPersonLegalAcceptance(pessoaId)
+  }
   await seedPersonFields(pessoaId, { name: input.name, googlePhotoUrl: input.googlePhotoUrl, dateOfBirth: input.dateOfBirth })
   const userId = await ensureUserRole(pessoaId, 'CLIENTE')
   const customerId = customerIdForPerson(pessoaId)

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { LEGAL_DOCUMENTS } from '../../../shared/legal-versions'
 import type { AcademyWrite } from '../../services/academiesService'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 import HomeHeader from '../layout/HomeHeader.vue'
@@ -19,6 +20,9 @@ const {
   trainerForm,
   trainerStatus,
   betaTrainerSignupToken,
+  trainerLegalInherited,
+  trainerAcceptTerms,
+  trainerAcknowledgePrivacy,
   betaAcademyHint,
   trainerVerificationLink,
   trainerVerificationChecking,
@@ -323,7 +327,13 @@ function submitSignup() {
         />
       </label>
       </details>
-      <button class="primary-button field-wide" type="submit" :disabled="trainerSubmitting || trainerVerificationPending">
+      <fieldset v-if="!trainerLegalInherited" class="field field-wide">
+        <legend>Termos e privacidade</legend>
+        <label><input v-model="trainerAcceptTerms" type="checkbox" required /> Li e aceito os <a :href="LEGAL_DOCUMENTS.terms" target="_blank" rel="noopener noreferrer">Termos de uso</a>.</label>
+        <label><input v-model="trainerAcknowledgePrivacy" type="checkbox" required /> Li e estou ciente da <a :href="LEGAL_DOCUMENTS.privacy" target="_blank" rel="noopener noreferrer">Política de privacidade</a>.</label>
+      </fieldset>
+      <small v-else class="field-wide">Termos e política de privacidade já confirmados na sua conta.</small>
+      <button class="primary-button field-wide" type="submit" :disabled="trainerSubmitting || trainerVerificationPending || (!trainerLegalInherited && (!trainerAcceptTerms || !trainerAcknowledgePrivacy))">
         {{ trainerSubmitting ? 'Salvando cadastro…' : 'Criar meu perfil' }}
         <span aria-hidden="true">→</span>
       </button>

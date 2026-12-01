@@ -1,6 +1,7 @@
 import { newTrainerSignupToken, trainerSignupTokenHash, matchesTrainerSignupToken } from './trainer-signup-proof'
 import { trainerCityChanges } from './trainer-cities'
 import { validTrainerSlug, trainerSlugCandidate } from './trainer-slug'
+import { LEGAL_VERSIONS, isCurrentLegalAcceptance, legalAcceptanceFields } from './legal-acceptance'
 import { renderTrainerShare, publicSiteOrigin, sharePageHeaders } from './trainer-share'
 import { canHireTrainer, trainerQualification, hiringCondition, validQualificationCref } from './trainer-qualification'
 import { loadPersonFields, seedPersonFields, setVerifiedGooglePersonPhoto, savePersonFields, savePersonPhoto, personPhotoReference } from './person-profile'
@@ -308,6 +309,7 @@ async function registerCustomer(data: Record<string, unknown>) {
     if (byEmail.Items?.some(item => item.status?.S === 'ACTIVE'))
       throw new Error('Esta conta Google já está cadastrada. Entre em vez de cadastrar.')
     const profile = await registerGoogleCustomerIdentity({
+      legalAccepted: true,
       sub: googleSubject, email, name,
       googlePhotoUrl: verifiedGooglePhotoUrl, ...(sex ? { sex } : {}),
       ...(heightCm !== undefined ? { heightCm } : {}),
@@ -341,6 +343,7 @@ async function registerCustomer(data: Record<string, unknown>) {
             ...(heightCm !== undefined ? { heightCm: { N: String(heightCm) } } : {}),
             status: { S: 'PENDING_VERIFICATION' },
             whatsappVerified: { BOOL: false },
+            ...legalAcceptanceFields('LEGACY_CUSTOMER_SIGNUP'),
             createdAt: { S: new Date(now * 1000).toISOString() },
           },
           ConditionExpression: 'attribute_not_exists(whatsapp) OR attribute_not_exists(#verified) OR #verified = :false',
@@ -2430,7 +2433,7 @@ async function registerTrainer(
       ...cityChanges,
       ...(canonicalPersonId ? [
         { ConditionCheck: { TableName: process.env.FITPESO_PESSOA_IDENTIFICACAO_TABLE!, Key: { identificationKey: { S: identificationKey('WHATSAPP', whatsapp) } }, ConditionExpression: 'pessoa_id = :p', ExpressionAttributeValues: { ':p': { S: canonicalPersonId } } } },
-        { ConditionCheck: { TableName: process.env.FITPESO_PESSOA_TABLE!, Key: { pessoa_id: { S: canonicalPersonId } }, ConditionExpression: 'attribute_exists(pessoa_id) AND (attribute_not_exists(ativo) OR ativo = :yes) AND attribute_not_exists(deletionRequestedAt)', ExpressionAttributeValues: { ':yes': { BOOL: true } } } },
+        { ConditionCheck: { TableName: process.env.FITPESO_PESSOA_TABLE!, Key: { pessoa_id: { S: canonicalPersonId } }, ConditionExpression: 'attribute_exists(pessoa_id) AND (attribute_not_exists(ativo) OR ativo = :yes) AND attribute_not_exists(deletionRequestedAt) AND termsVersion = :terms AND privacyVersion = :privacy AND attribute_exists(legalAcceptedAt)', ExpressionAttributeValues: { ':yes': { BOOL: true }, ':terms': { S: LEGAL_VERSIONS.terms }, ':privacy': { S: LEGAL_VERSIONS.privacy } } } },
         { Update: { TableName: process.env.FITPESO_TIPO_USUARIO_TABLE!, Key: { tipo_usuario_id: { N: '3' } }, UpdateExpression: 'SET codigo = if_not_exists(codigo, :role), nome = if_not_exists(nome, :role)', ExpressionAttributeValues: { ':role': { S: 'PERSONAL' } } } },
         { Put: { TableName: process.env.FITPESO_USUARIO_TABLE!, Item: { user_id: { S: canonicalUserId }, pessoa_id: { S: canonicalPersonId }, tipo_usuario_id: { N: '3' }, tipo: { S: 'PERSONAL' }, ativo: { BOOL: true }, criado_em: { S: new Date().toISOString() } }, ConditionExpression: 'attribute_not_exists(user_id)' } },
         { Put: { TableName: process.env.FITPESO_PERSONAL_V2_TABLE!, Item: { personal_id: { S: trainerId }, user_id: { S: canonicalUserId }, legacyTrainerId: { S: trainerId }, cidade: { S: cities[0] }, graduacao: { S: graduacao }, ativo: { BOOL: true } }, ConditionExpression: 'attribute_not_exists(personal_id)' } },
@@ -2537,6 +2540,7 @@ async function registerTrainer(
               whatsappVerifiedAt: { N: submittedAt },
               signupSource: { S: 'BETA_WHATSAPP' },
             } : {}),
+            ...(!canonicalPersonId ? legalAcceptanceFields(betaSignup ? 'BETA_VERIFIED_SIGNUP' : 'LEGACY_TRAINER_SIGNUP') : {}),
             submittedAt: { N: submittedAt },
           },
           ConditionExpression: 'attribute_not_exists(city) AND attribute_not_exists(trainerId)',
@@ -4499,6 +4503,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   }
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/customers/register')) {
     const registration = parseBody(event)
+    if (!isCurrentLegalAcceptance(registration?.legalAcceptance)) return response(400, { error: 'Aceite os termos atuais e confirme a leitura da política de privacidade.' })
     if (registration?.code !== undefined) return completePhoneSignup(registration)
     if (!isValidCustomerRegistration(registration)) return response(400, { error: 'Confira o nome, o WhatsApp e os dados informados.' })
     try {
@@ -4588,6 +4593,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/verification-status')) return getTrainerSignupStatus(parseBody(event))
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/register')) {
     const registration = parseBody(event)
+    if (!isCurrentLegalAcceptance(registration?.legalAcceptance)) return response(400, { error: 'Aceite os termos atuais e confirme a leitura da política de privacidade.' })
     if (!isValidTrainerRegistration(registration, true)) return response(400, { error: 'Confira nome, WhatsApp, cidade e os campos opcionais.' })
     try {
       const { slug, verificationCode, browserToken, expiresAt } = await registerTrainer(registration!)
