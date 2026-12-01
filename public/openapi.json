@@ -6278,6 +6278,43 @@
           "409": {
             "description": "Cadastro alterado ou não elegível"
           }
+        },
+        "operationId": "reviewTrainerQualification"
+      }
+    },
+    "/api/trainers/share/{slug}": {
+      "get": {
+        "operationId": "getTrainerSharePage",
+        "summary": "Prévia pública da página profissional",
+        "description": "HTML com metadados Open Graph e link para a página profissional. Apenas perfis ativos com WhatsApp confirmado.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML de compartilhamento",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Perfil indisponível"
+          },
+          "503": {
+            "description": "Serviço indisponível"
+          }
         }
       }
     }

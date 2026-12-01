@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import defaultBanner from '../../assets/root-home-personal.jpg'
 import RequestAccordionItem from '../../components/RequestAccordionItem.vue'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
@@ -27,6 +27,8 @@ const sections = [
 
 type ProfileSection = (typeof sections)[number]['key']
 const expandedSection = ref<ProfileSection | null>(null)
+const visibleSections = computed(() => sections.filter(section => Boolean(publicTrainer.value?.[section.key]?.trim())))
+watch(() => publicTrainer.value?.trainerId, () => { expandedSection.value = null })
 
 function toggleSection(section: ProfileSection) {
   expandedSection.value = expandedSection.value === section ? null : section
@@ -53,9 +55,9 @@ function toggleSection(section: ProfileSection) {
     </div>
     <p v-if="requestError" class="status" role="alert">{{ requestError }}</p>
 
-    <div class="personal-info-accordion">
+    <div v-if="visibleSections.length" class="personal-info-accordion">
       <RequestAccordionItem
-        v-for="section in sections"
+        v-for="section in visibleSections"
         :key="section.key"
         :open="expandedSection === section.key"
       >
@@ -80,7 +82,7 @@ function toggleSection(section: ProfileSection) {
           :id="`public-personal-panel-${section.key}`"
           class="request-accordion-panel personal-info-content"
         >
-          {{ publicTrainer?.[section.key] || 'Informações em breve.' }}
+          {{ publicTrainer?.[section.key] }}
         </div>
       </RequestAccordionItem>
     </div>

@@ -471,6 +471,7 @@ customersResource.addResource('verify-login').addMethod('POST', lambdaIntegratio
 customersResource.addResource('register').addMethod('POST', lambdaIntegration())
 customersResource.addResource('verify-whatsapp').addMethod('POST', lambdaIntegration())
 trainersResource.addResource('by-slug').addResource('{slug}').addMethod('GET', lambdaIntegration())
+trainersResource.addResource('share').addResource('{slug}').addMethod('GET', lambdaIntegration())
 trainersResource.addResource('{trainerId}').addMethod('GET', lambdaIntegration())
 const requestsResource = apiResource.addResource('requests')
 requestsResource.addMethod('POST', lambdaIntegration())

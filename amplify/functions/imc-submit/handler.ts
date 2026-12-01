@@ -1,6 +1,7 @@
 import { newTrainerSignupToken, trainerSignupTokenHash, matchesTrainerSignupToken } from './trainer-signup-proof'
 import { trainerCityChanges } from './trainer-cities'
 import { validTrainerSlug, trainerSlugCandidate } from './trainer-slug'
+import { renderTrainerShare, publicSiteOrigin, sharePageHeaders } from './trainer-share'
 import { canHireTrainer, trainerQualification, hiringCondition, validQualificationCref } from './trainer-qualification'
 import { loadPersonFields, seedPersonFields, setVerifiedGooglePersonPhoto, savePersonFields, savePersonPhoto, personPhotoReference } from './person-profile'
 import { hasAdminRole, listAdminCustomers, promoteAdminCustomer, updateAdminCustomer } from './admin-customers'
@@ -204,6 +205,21 @@ async function getPublicTrainerBySlug(slug: string) {
   }))
   const trainerId = result.Item?.trainerId?.S
   return trainerId ? getPublicTrainerById(trainerId) : null
+}
+
+async function getTrainerSharePage(event: Parameters<APIGatewayProxyHandler>[0]) {
+  const slug = event.pathParameters?.slug?.trim() ?? ''
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(slug)) return response(404, { error: 'Perfil indisponível.' })
+  try {
+    const trainer = await getPublicTrainerBySlug(slug)
+    if (!trainer) return response(404, { error: 'Perfil indisponível.' })
+    const origin = publicSiteOrigin(process.env.FITPESO_WHATSAPP_LOGIN_URL)
+    const domain = event.requestContext?.domainName ?? ''
+    const stage = event.requestContext?.stage ?? ''
+    const shareUrl = /^[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/.test(domain) && /^[a-zA-Z0-9_-]+$/.test(stage)
+      ? 'https://' + domain + '/' + stage + '/api/trainers/share/' + encodeURIComponent(slug) : ''
+    return { statusCode: 200, headers: sharePageHeaders, body: renderTrainerShare(trainer, origin, shareUrl) }
+  } catch { return response(503, { error: 'Página indisponível temporariamente.' }) }
 }
 
 function validAcademias(value: unknown) {
@@ -4291,6 +4307,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/upload-photo')) return uploadProfilePhoto(event, true)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/customers/upload-photo')) return uploadProfilePhoto(event, false)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/upload-banner')) return uploadTrainerBanner(event)
+  if (event.httpMethod === 'GET' && event.resource?.endsWith('/trainers/share/{slug}')) return getTrainerSharePage(event)
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/trainers/banner/{trainerId}')) return getTrainerBanner(event)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/manage-account')) return manageOwnAccount(event, true)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/customers/manage-account')) return manageOwnAccount(event, false)

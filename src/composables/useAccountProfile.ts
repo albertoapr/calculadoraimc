@@ -65,6 +65,7 @@ export function useAccountProfile(options: AccountProfileOptions) {
   const savedTrainerProfile = ref<TrainerAccountProfile | null>(null)
   const trainerCompletion = computed(() => savedTrainerProfile.value ? calculateTrainerCompletion(savedTrainerProfile.value) : null)
   const trainerQualificationStatus = computed(() => savedTrainerProfile.value?.qualificationStatus)
+  const savedTrainerSlug = computed(() => savedTrainerProfile.value?.slug ?? '')
 
   function recordSavedTrainerMedia(trainerId: string, field: 'googlePhotoUrl' | 'bannerUpdatedAt', value: string) {
     if (savedTrainerProfile.value?.trainerId === trainerId && editingProfileReady.value && editingProfileType.value === 'trainer') {
@@ -217,6 +218,7 @@ export function useAccountProfile(options: AccountProfileOptions) {
     editingProfileReady,
     trainerCompletion,
     trainerQualificationStatus,
+    savedTrainerSlug,
     recordSavedTrainerMedia,
     editingProfileSaving,
     openMyProfile,
