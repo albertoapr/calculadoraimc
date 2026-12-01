@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LEGAL_DOCUMENTS } from '../../../shared/legal-versions'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 
 const { theme, viewMode } = useFitpesoContext()
@@ -59,6 +60,10 @@ async function shareFitpeso() {
       <a href="/sobre" class="box-contact-link" @click.prevent="viewMode = 'about'">Sobre</a>
       <span class="header-auth-divider" aria-hidden="true" style="margin: 0 8px">|</span>
       <a href="/avaliacao" class="box-contact-link" @click.prevent="viewMode = 'assessment'">Avaliação</a>
+      <span class="header-auth-divider" aria-hidden="true" style="margin: 0 8px">|</span>
+      <a :href="LEGAL_DOCUMENTS.terms" class="box-contact-link" target="_blank" rel="noopener noreferrer">Termos</a>
+      <span class="header-auth-divider" aria-hidden="true" style="margin: 0 8px">|</span>
+      <a :href="LEGAL_DOCUMENTS.privacy" class="box-contact-link" target="_blank" rel="noopener noreferrer">Privacidade</a>
     </nav>
     <div class="box-theme-actions" style="margin-left: auto">
       <button

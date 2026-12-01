@@ -9,7 +9,7 @@ import { startGooglePhoneVerification, googlePhoneVerificationStatus, verifyGoog
 import { getActiveCityKeys, getCities, getCityKeys, writeCity } from './cities'
 import { requestCity, listCityRequests, reviewCityRequest } from './city-requests'
 import { listAcademies, getAcademy, createAcademy, updateAcademy, deactivateAcademy, parseSignupAcademies, planSignupAcademies } from './academies'
-import { completePersonSignup, readPersonSession, personSessionResponse, loginPersonGoogle, addPersonCustomer, preparePersonTrainer, issuePersonFromProfile, attachPersonPhone } from './person-onboarding'
+import { completePersonSignup, readPersonSession, personSessionResponse, loginPersonGoogle, addPersonCustomer, preparePersonTrainer, issuePersonFromProfile, attachPersonPhone, acceptPersonLegal } from './person-onboarding'
 import { startPhoneSignup, phoneSignupStatus, verifyPhoneSignupFromBeta, verifyProgressivePhone, completePhoneSignup } from './progressive-phone'
 import { beginEmailLogin, emailLoginStatus, verifyEmailLogin } from './email-login'
 import { createWhatsAppMagicLink, type WhatsAppLinkRole } from './whatsapp-login-link'
@@ -4420,6 +4420,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     return issuePersonFromProfile(pessoaId, profile.whatsapp)
   }
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-attach-phone')) return attachPersonPhone(event, parseBody(event))
+  if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-accept-legal')) return acceptPersonLegal(event, parseBody(event))
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-customer')) return addPersonCustomer(event)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-trainer')) return preparePersonTrainer(event)
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/auth/me')) {

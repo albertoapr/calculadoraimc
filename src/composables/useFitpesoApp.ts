@@ -7,7 +7,7 @@ import { usePersonPhone } from './usePersonPhone'
 import { useAuthentication } from './useAuthentication'
 import { loadCustomerProfile, loadTrainerSession, switchProfileSession } from '../services/authenticationService'
 import { ApiError } from '../services/http/apiClient'
-import { loadPersonAccount, loginPersonGoogle, personFromProfile, addPersonCustomer, preparePersonTrainer, type PersonAccount } from '../services/personAccountService'
+import { loadPersonAccount, loginPersonGoogle, personFromProfile, addPersonCustomer, preparePersonTrainer, acceptPersonLegal, type PersonAccount } from '../services/personAccountService'
 import { useAccountProfile } from './useAccountProfile'
 import { useCustomerRequests } from './useCustomerRequests'
 import { useAdminTrainers } from './useAdminTrainers'
@@ -1348,7 +1348,7 @@ export function useFitpesoApp() {
   // Login and profile management are distinct: only a new account needs to add a role.
   async function continuePersonLogin() {
     const profiles = selectableProfiles.value
-    if (profiles.length === 1) {
+    if (personAccount.value?.legalAccepted && profiles.length === 1) {
       await selectIdentityProfile(profiles[0].tipo)
       if (!profileSwitchError.value && activeRole.value) return
     }
@@ -1392,8 +1392,23 @@ export function useFitpesoApp() {
     } catch (error) { personProfilesError.value = error instanceof Error ? error.message : 'Não foi possível carregar seus perfis.' }
     finally { personProfilesBusy.value = false }
   }
+  async function acceptCurrentPersonLegal(acceptance: Parameters<typeof acceptPersonLegal>[1]) {
+    if (!personSessionToken || !personAccount.value || personProfilesBusy.value) return
+    const token = personSessionToken
+    personProfilesBusy.value = true
+    personProfilesError.value = ''
+    try {
+      await acceptPersonLegal(token, acceptance)
+      if (personSessionToken !== token) return
+      await refreshPersonAccount()
+      if (!personAccount.value?.legalAccepted) throw new Error('Não foi possível confirmar o aceite. Tente novamente.')
+    } catch (error) { personProfilesError.value = error instanceof Error ? error.message : 'Não foi possível registrar o aceite.' }
+    finally { personProfilesBusy.value = false }
+  }
+
   async function activatePersonProfile(role: 'CLIENTE' | 'PERSONAL') {
     if (personProfilesBusy.value || !personSessionToken || !personAccount.value) return
+    if (!personAccount.value.legalAccepted) { personProfilesError.value = 'Aceite os termos antes de continuar.'; return }
     if (!selectableProfiles.value.some(p => p.tipo === role) &&
         (!personAccount.value.whatsapp || !personAccount.value.name.trim())) {
       personProfilesError.value = ''
@@ -1522,6 +1537,7 @@ export function useFitpesoApp() {
     personProfilesError,
     openPersonProfiles,
     activatePersonProfile,
+    acceptCurrentPersonLegal,
     setGoogleButtonContainer,
     navigationPending,
     navigateTo,
