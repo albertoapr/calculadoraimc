@@ -57,7 +57,7 @@ export function usePublicTrainerProfile(router: Router) {
         await router.replace({ path: '/personal/' + trainer.slug, query: route.query, hash: route.hash })
         if (currentLookup !== lookupId) return
       }
-      personalName.value = `${name.split(/\s+/)[0]} Personal Trainer`
+      personalName.value = `${name.split(/\s+/)[0]} ${trainer.graduacao === 'estagiario' ? 'Estagiário' : 'Personal Trainer'}`
       publicTrainer.value = trainer
       if (trainer.trainerId && trainer.bannerUpdatedAt) {
         try {

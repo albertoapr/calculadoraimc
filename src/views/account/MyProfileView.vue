@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import TrainerCompletionCard from './TrainerCompletionCard.vue'
+import { qualificationLabel } from '../../utils/trainerQualification'
 import ProfileAccordionSection from './ProfileAccordionSection.vue'
 import type { TrainerProfileSection } from '../../utils/trainerProfileSections'
 import RequestAccordionItem from '../../components/RequestAccordionItem.vue'
@@ -32,6 +33,7 @@ const {
   editingProfileLoading,
   editingProfileReady,
   trainerCompletion,
+  trainerQualificationStatus,
   recordSavedTrainerMedia,
   editingProfileSaving,
   saveMyProfile,
@@ -228,6 +230,10 @@ async function shareTrainerReferral() {
     <p class="intro">{{ isTrainer ? 'Abra uma seção para atualizar seu perfil. Salve as alterações de cada seção separadamente.' : 'Consulte e atualize as informações do seu cadastro.' }}</p>
     <p v-if="editingProfileLoading" class="status" role="status">Carregando seu cadastro…</p>
     <form v-else-if="editingProfileReady" class="form contact-fields" :class="{ 'trainer-profile-form': isTrainer }" @submit.prevent="!isTrainer && saveMyProfile()">
+      <div v-if="isTrainer" class="field-wide qualification-summary" role="status">
+        <strong>{{ qualificationLabel(trainerQualificationStatus) }}</strong>
+        <small>{{ trainerQualificationStatus === 'APPROVED' ? 'Seu cadastro pode receber novas solicitações de treinamento.' : trainerQualificationStatus === 'INTERN' ? 'Você pode completar e divulgar seu perfil, identificado como estagiário. A contratação autônoma não está disponível.' : 'Informe seu CREF e aguarde a análise administrativa antes de receber novas contratações.' }}</small>
+      </div>
       <TrainerCompletionCard v-if="isTrainer && trainerCompletion" :completion="trainerCompletion" :busy="editingProfileSaving || uploadingPhoto || uploadingBanner" @complete="completeNextSection" />
       <ProfileAccordionSection :enabled="isTrainer" section="personal" :completion="sectionCompletion('personal')" title="Dados pessoais" :preview="editingProfile.name" :open="expandedSection === 'personal'" :busy="editingProfileSaving" @toggle="toggleProfileSection('personal')">
       <div class="google-profile-photo field-wide">
@@ -508,4 +514,6 @@ async function shareTrainerReferral() {
 .trainer-profile-form { gap: 10px; }
 .trainer-profile-form textarea { width: 100%; min-height: 88px; resize: vertical; }
 :global(html[data-theme='dark'] .trainer-profile-form textarea) { color: #f4f5f0; background: #1b2720; border-color: #3b4b40; }
+.qualification-summary { display:grid; gap:6px; border:1px solid var(--line); border-radius:12px; padding:12px; color:var(--ink); }
+.qualification-summary small { color:var(--muted); }
 </style>

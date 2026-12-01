@@ -1,6 +1,10 @@
 import { apiError, requestApi } from './http/apiClient'
+import type { Graduacao, QualificationStatus } from '../types/domain'
 
 export type PublicTrainer = {
+  graduacao?: Graduacao
+  qualificationStatus?: QualificationStatus
+  canBeHired?: boolean
   tagline?: string
   aboutMe?: string
   education?: string

@@ -28,6 +28,8 @@ function toggleSection(section: ProfileSection) {
       <div v-else class="personal-banner-loading">Carregando foto…</div>
     </div>
     <p v-if="publicTrainer?.tagline" class="personal-subtitle">{{ publicTrainer.tagline }}</p>
+    <p v-if="publicTrainer?.graduacao === 'estagiario'" class="personal-subtitle">Estagiário de Educação Física</p>
+    <p v-else-if="publicTrainer && !publicTrainer.canBeHired" class="personal-subtitle">Perfil em análise — indisponível para contratação.</p>
 
     <div class="personal-info-accordion">
       <RequestAccordionItem
@@ -61,7 +63,7 @@ function toggleSection(section: ProfileSection) {
       </RequestAccordionItem>
     </div>
 
-    <div class="home-actions">
+    <div v-if="publicTrainer?.canBeHired === true" class="home-actions">
       <div class="home-action">
         <button class="primary-button" type="button" @click="openRequestForm">
           Treine comigo

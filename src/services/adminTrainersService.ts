@@ -36,3 +36,8 @@ export async function updateAdminTrainer(
   if (!response.ok || !response.body.updated)
     throw apiError(response, 'Não foi possível salvar o profissional.')
 }
+
+export async function reviewTrainerQualification(token: string, trainerId: string, cref: string, decision: 'APPROVED' | 'REJECTED' | 'PENDING_REVIEW') {
+  const response = await requestApi<{ updated?: boolean; error?: string }>(`/api/admin/trainers/${encodeURIComponent(trainerId)}/qualification`, { method: 'PUT', token, body: { cref, decision } })
+  if (!response.ok || !response.body.updated) throw apiError(response, 'Não foi possível registrar a análise.')
+}

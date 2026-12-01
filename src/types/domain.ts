@@ -136,7 +136,10 @@ export type EditableProfile = {
   academias: string[]
 }
 
+export type QualificationStatus = 'INACTIVE' | 'PENDING_PHONE' | 'INTERN' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'
 export type TrainerAccountProfile = IdentitySyncState & {
+  qualificationStatus?: QualificationStatus
+  canBeHired?: boolean
   city?: string
   cities?: string[]
   academyIds?: string[]
@@ -163,6 +166,9 @@ export type TrainerAccountProfile = IdentitySyncState & {
 }
 
 export type AdminTrainer = {
+  qualificationStatus?: QualificationStatus
+  canBeHired?: boolean
+  whatsappVerified?: boolean
   trainerId: string
   referralCode?: string
   referredByTrainerId?: string

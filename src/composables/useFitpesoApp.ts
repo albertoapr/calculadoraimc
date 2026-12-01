@@ -546,6 +546,8 @@ export function useFitpesoApp() {
     openAdminTrainers,
     saveAdminTrainerEdit,
     deactivateAdminTrainer,
+    selectedAdminTrainer,
+    reviewSelectedTrainer,
   } = useAdminTrainers({
     isAdmin: actingAsAdmin,
     getToken: () =>
@@ -583,6 +585,7 @@ export function useFitpesoApp() {
     editingProfileSaving,
     editingProfileReady,
     trainerCompletion,
+    trainerQualificationStatus,
     recordSavedTrainerMedia,
     saveTrainerSection,
     openMyProfile,
@@ -1593,6 +1596,8 @@ export function useFitpesoApp() {
     cancelAdminTrainerEdit,
     saveAdminTrainerEdit,
     deactivateAdminTrainer,
+    selectedAdminTrainer,
+    reviewSelectedTrainer,
     openTrainersForRequest,
     customerRequestsStatus,
     changeRequestVisibility,
@@ -1615,6 +1620,7 @@ export function useFitpesoApp() {
     editingProfileSaving,
     editingProfileReady,
     trainerCompletion,
+    trainerQualificationStatus,
     recordSavedTrainerMedia,
     saveTrainerSection,
     saveMyProfile,
