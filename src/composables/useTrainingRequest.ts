@@ -115,7 +115,7 @@ export function useTrainingRequest(options: {
 
   let initializingDirectRequest = false
   async function openRequestForm(target?: { trainerId: string; city: string }) {
-    initializingDirectRequest = Boolean(target)
+    initializingDirectRequest = Boolean(target?.trainerId && target?.city)
     status.value = ''
     showRequestForm.value = true
     requestStep.value = 5
