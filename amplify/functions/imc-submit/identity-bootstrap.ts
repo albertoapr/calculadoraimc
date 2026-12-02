@@ -1,3 +1,4 @@
+import { hasCurrentLegalAcceptance, recordPersonLegalAcceptance } from './legal-acceptance'
 import { seedPersonFields } from './person-profile'
 /**
  * Migracao progressiva e ADITIVA de cadastros existentes.
@@ -158,6 +159,10 @@ async function ensureUserRole(pessoaId: string, role: UserRole) {
 }
 
 async function ensureSpecificProfile(env: string, key: string, id: string, userId: string, extras: Record<string, { S: string }>) {
+  if (env === 'FITPESO_PERSONAL_V2_TABLE' && extras.cidade) {
+    const legacy = (await db.send(new GetItemCommand({ TableName: table('TRAINERS_TABLE'), Key: { city: extras.cidade, trainerId: { S: id } }, ConsistentRead: true }))).Item
+    if (legacy) extras = { ...extras, graduacao: { S: !legacy.cref?.S?.trim() ? 'estagiario' : legacy.graduacao?.S === 'pos_graduado' ? 'pos_graduado' : 'graduado' } }
+  }
   try {
     await db.send(new PutItemCommand({
       TableName: table(env),
@@ -170,6 +175,7 @@ async function ensureSpecificProfile(env: string, key: string, id: string, userI
       TableName: table(env), Key: { [key]: { S: id } }, ConsistentRead: true,
     }))
     if (existing.Item?.user_id?.S !== userId) throw new Error('LEGACY_PROFILE_CONFLICT')
+    if (extras.graduacao && !existing.Item?.graduacao?.S) await db.send(new UpdateItemCommand({ TableName: table(env), Key: { [key]: { S: id } }, UpdateExpression: 'SET graduacao = if_not_exists(graduacao, :g)', ConditionExpression: 'user_id = :u', ExpressionAttributeValues: { ':g': extras.graduacao, ':u': { S: userId } } }))
   }
 }
 
@@ -197,11 +203,16 @@ async function linkLegacyCustomer(legacy: LegacyCustomerIdentity, pessoaId: stri
  * Apenas provas Google verificadas pela Lambda podem chamar esta operação.
  */
 export async function registerGoogleCustomerIdentity(input: {
+  legalAccepted?: boolean;
   sub: string; email: string; name: string; googlePhotoUrl?: string;
   sex?: 'masculino' | 'feminino'; heightCm?: number; dateOfBirth?: string;
 }) {
   const email = input.email.trim().toLowerCase()
   const pessoaId = await ensureGooglePerson(input.sub, email, input.name)
+  if (input.legalAccepted) {
+    const row = (await db.send(new GetItemCommand({ TableName: table('FITPESO_PESSOA_TABLE'), Key: { pessoa_id: { S: pessoaId } }, ConsistentRead: true }))).Item
+    if (!hasCurrentLegalAcceptance(row)) await recordPersonLegalAcceptance(pessoaId)
+  }
   await seedPersonFields(pessoaId, { name: input.name, googlePhotoUrl: input.googlePhotoUrl, dateOfBirth: input.dateOfBirth })
   const userId = await ensureUserRole(pessoaId, 'CLIENTE')
   const customerId = customerIdForPerson(pessoaId)

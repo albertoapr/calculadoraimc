@@ -56,3 +56,34 @@ O modelo inicial proposto inclui identificador, nome, UF, slug e status da cidad
 - Criar/ativar o papel ADMIN na tabela usuario mantendo CLIENTE e PERSONAL; sincronizar isAdmin no cadastro legado quando existir. Registrar quem concedeu e quando.
 - Validar o administrador autenticado no backend e na transação; bloquear identidade inconsistente, cliente inativo ou solicitação de exclusão pendente.
 - O perfil administrativo funciona também com a identidade Google V2 sem registro legado. O beneficiário deve entrar novamente para escolher Administrador. Não foi incluída remoção do papel ADMIN nesta etapa.
+
+## 26/11/2026 — Cadastro simplificado do personal
+
+Aprovado o plano incremental em develop, com validação antes de publicar na main. Acompanhar em [Plano de cadastro simplificado](plano-cadastro-simplificado-personal.md).
+
+## 26/11/2026 — Relacionamentos independentes do personal
+
+- Personal N:N cidade, personal N:N academia e academia N:1 cidade. Pelo menos uma cidade; academia opcional. Adicionar academia implica vínculo com sua cidade; remover academia não remove cidade. Remoção de cidade desvincula as academias associadas mediante confirmação, protegendo pendências.
+- Implantação incremental: FitpesoTrainerCities com chaves trainerId e cityId e índice reverso TrainersByCity. Durante migração, FitpesoProfessionals permanece fonte de leitura; novas gravações sincronizam vínculos na mesma transação. Backfill e verificação antes de mudar a leitura e eliminar duplicação. Preservar IDs, vínculos e histórico. Limites mantidos inicialmente.
+
+Script de backfill: `scripts/backfill-trainer-cities.mjs` (dry-run por padrão, aplicação explícita após conferência). Não executado nesta alteração.
+
+## 26/11/2026 — Solicitar inclusão de município
+
+Solicitação anônima de município/UF, sem armazenar contatos do solicitante; uma solicitação por município/UF. Administrador aprova ou rejeita no cadastro de cidades. Aprovação disponibiliza a cidade para cadastro, mas o seletor público ainda exige personal ativo. Cadastro continua exigindo cidade ativa. Não há notificação automática, validação IBGE ou persistência de rascunho nesta fase.
+
+## Cadastro inicial do cliente — WhatsApp primeiro
+
+Confirmar WhatsApp antes de liberar demais campos; nome de exibição recebido pela Beta é sugestão editável, não nome civil comprovado. A nova interface só conclui com prova validada. Registro legado mantido por compatibilidade; novas contas Google usam confirmação de telefone no formulário, com vinculação Google a revisar.
+
+## Cadastro do personal — WhatsApp primeiro
+
+Confirmar número pela Beta antes de disponibilizar formulário profissional; aproveitar nome de exibição editável e finalizar sem segunda confirmação. Reutilizar sessão de onboarding Beta e serviço de confirmação do cliente, distinguindo papéis. Cidades/academias e indicação preservadas. Login Google e migração de pendências legadas serão revisados na etapa de identidade.
+
+## Cadastro único de pessoa antes dos perfis
+
+Cadastro inicial básico sem papel obrigatório. WhatsApp confirmado e nome; e-mail opcional e foto Google. Após autenticação, Meus perfis permite adicionar CLIENTE ou PERSONAL, ou decidir depois. ADMIN somente por concessão administrativa. Não duplicar pessoa nem repetir confirmação; preservar fluxos legados e exigir provas de ambos os identificadores para vínculos novos. Alterações devem ser validadas em develop.
+
+## Cadastro inicial sem WhatsApp
+
+Inscrição por e-mail confirmado ou Google, sem exigir telefone. WhatsApp e nome são solicitados quando o usuário escolhe adicionar CLIENTE ou PERSONAL; se o número já estiver confirmado na mesma identidade, reutilizar. Não criar perfil automaticamente. Não mesclar titulares diferentes sem fluxo seguro de reconciliação.

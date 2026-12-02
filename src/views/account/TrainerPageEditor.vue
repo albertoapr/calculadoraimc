@@ -1,16 +1,42 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import defaultBanner from '../../assets/root-home-personal.jpg'
+import { getRequestApiEndpoint } from '../../services/api'
+import { trainerPublicPath } from '../../utils/trainerPageLinks'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 import { uploadTrainerBanner } from '../../services/accountProfileService'
 import { getPublicTrainerBanner } from '../../services/profissionaisService'
 
-const { editingProfile } = useFitpesoContext()
-const fields = [
-  { key: 'aboutMe', title: 'Sobre mim', placeholder: 'Conte sua trajetória e seus objetivos como profissional' },
-  { key: 'education', title: 'Formação', placeholder: 'Graduação, especializações e certificações' },
-  { key: 'workingMethod', title: 'Forma de trabalho', placeholder: 'Explique como são os treinos e o acompanhamento' },
-  { key: 'pricing', title: 'Valores', placeholder: 'Explique como funcionam seus pacotes e propostas' },
-] as const
+const { editingProfile, recordSavedTrainerMedia, savedTrainerSlug } = useFitpesoContext()
+const publicPath = computed(() => trainerPublicPath(savedTrainerSlug.value))
+const publicLink = computed(() => publicPath.value ? window.location.origin + publicPath.value : '')
+const shareLink = ref('')
+const shareStatus = ref('')
+const shareLoading = ref(false)
+let shareGeneration = 0
+watch(publicPath, async path => {
+  const generation = ++shareGeneration
+  shareLink.value = ''
+  shareStatus.value = ''
+  shareLoading.value = Boolean(path)
+  if (!path) return
+  try {
+    const endpoint = await getRequestApiEndpoint()
+    if (generation === shareGeneration) shareLink.value = endpoint + '/api/trainers/share/' + encodeURIComponent(savedTrainerSlug.value)
+  } catch {
+    if (generation === shareGeneration) shareStatus.value = 'Não foi possível preparar a prévia. Você pode copiar o endereço público abaixo.'
+  } finally { if (generation === shareGeneration) shareLoading.value = false }
+}, { immediate: true })
+const shareTarget = computed(() => shareLink.value || publicLink.value)
+const whatsappShare = computed(() => shareTarget.value ? 'https://wa.me/?text=' + encodeURIComponent('Conheça minha página profissional na FitPeso: ' + shareTarget.value) : '')
+async function copyPageLink() {
+  if (!shareTarget.value) return
+  try {
+    await navigator.clipboard.writeText(shareTarget.value)
+    shareStatus.value = 'Link copiado.'
+  } catch { shareStatus.value = 'Copie o link exibido abaixo.' }
+}
+const emit = defineEmits<{ uploading: [value: boolean] }>()
 const uploading = ref(false)
 const uploadError = ref('')
 const preview = ref('')
@@ -43,6 +69,8 @@ async function handleBannerFile(event: Event) {
     return
   }
   uploading.value = true
+  emit('uploading', true)
+  const trainerId = editingProfile.trainerId ?? ''
   try {
     const token = sessionStorage.getItem('fitpeso-trainer-session') ?? ''
     if (!token) throw new Error('Entre como personal para enviar a foto.')
@@ -66,6 +94,8 @@ async function handleBannerFile(event: Event) {
     if (!imageBase64 || imageBase64.length * 0.75 > 1_000_000)
       throw new Error('A imagem ficou muito grande após o ajuste. Escolha outra foto.')
     const bannerUpdatedAt = await uploadTrainerBanner(token, imageBase64)
+    if (sessionStorage.getItem('fitpeso-trainer-session') !== token || editingProfile.trainerId !== trainerId) return
+    recordSavedTrainerMedia(trainerId, 'bannerUpdatedAt', bannerUpdatedAt)
     previewGeneration += 1
     editingProfile.bannerUpdatedAt = bannerUpdatedAt
     preview.value = dataUrl
@@ -74,6 +104,7 @@ async function handleBannerFile(event: Event) {
     uploadError.value = error instanceof Error ? error.message : 'Falha no envio da foto.'
   } finally {
     uploading.value = false
+    emit('uploading', false)
   }
 }
 </script>
@@ -81,6 +112,14 @@ async function handleBannerFile(event: Event) {
 <template>
   <fieldset class="trainer-page-editor field-wide">
     <legend>Personalize sua página profissional</legend>
+    <label class="field field-wide" for="personal-slug">
+      <span class="field-label">Endereço do perfil</span>
+      <input id="personal-slug" v-model.trim="editingProfile.slug" type="text" maxlength="40"
+        autocapitalize="none" autocomplete="off" placeholder="joao-personal" />
+      <small>{{ publicLink || 'O endereço público será disponibilizado após salvar.' }}</small>
+      <small v-if="savedTrainerSlug && editingProfile.slug !== savedTrainerSlug">Salve o novo endereço antes de compartilhá-lo.</small>
+      <small>Use de 3 a 40 letras minúsculas, números ou hífens. Endereços antigos continuam vinculados ao seu perfil. Clique em Salvar seção.</small>
+    </label>
     <label class="field field-wide" for="personal-tagline">
       <span class="field-label">Frase de apresentação</span>
       <input id="personal-tagline" v-model="editingProfile.tagline" type="text" maxlength="140"
@@ -90,8 +129,8 @@ async function handleBannerFile(event: Event) {
 
     <div class="field field-wide">
       <span class="field-label">Foto de capa (banner)</span>
-      <div v-if="preview" class="trainer-banner-preview">
-        <img :src="preview" alt="Prévia da foto de capa profissional" width="1069" height="594" />
+      <div class="trainer-banner-preview">
+        <img :src="preview || defaultBanner" alt="Prévia da foto de capa profissional" width="1069" height="594" />
       </div>
       <label class="trainer-banner-upload" for="personal-banner-upload">
         {{ uploading ? 'Enviando foto…' : preview ? 'Trocar foto' : 'Selecionar foto' }}
@@ -102,12 +141,17 @@ async function handleBannerFile(event: Event) {
       <p v-if="uploadError" class="status" role="alert">{{ uploadError }}</p>
     </div>
 
-    <label v-for="section in fields" :key="section.key" class="field field-wide">
-      <span class="field-label">{{ section.title }}</span>
-      <textarea v-model="editingProfile[section.key]" :placeholder="section.placeholder"
-        maxlength="1500" rows="4" />
-    </label>
-    <small>Para publicar os textos acima, clique em “Salvar alterações” no fim do cadastro.</small>
+    <div v-if="publicLink" class="field field-wide trainer-page-share">
+      <span class="field-label">Divulgue sua página</span>
+      <a class="secondary-button" :href="publicLink" target="_blank" rel="noopener noreferrer">Visualizar minha página</a>
+      <a v-if="!shareLoading && whatsappShare" class="primary-button" :href="whatsappShare" target="_blank" rel="noopener noreferrer">Compartilhar minha página no WhatsApp</a>
+      <label for="trainer-public-share-link">Link para compartilhar</label>
+      <input id="trainer-public-share-link" :value="shareTarget" readonly @focus="($event.target as HTMLInputElement).select()" />
+      <button type="button" class="secondary-button" :disabled="shareLoading || !shareTarget" @click="copyPageLink">Copiar link</button>
+      <small v-if="shareLoading">Preparando link de compartilhamento…</small>
+      <small v-if="shareStatus" role="status">{{ shareStatus }}</small>
+      <small>Use o link de compartilhamento para incluir a prévia do seu perfil. A visualização abre a página publicada, sem rascunhos.</small>
+    </div>
   </fieldset>
 </template>
 
@@ -118,4 +162,7 @@ async function handleBannerFile(event: Event) {
 .trainer-banner-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .trainer-banner-upload { display: inline-block; cursor: pointer; margin-top: 8px; font-weight: 700; }
 .trainer-page-editor textarea { min-height: 88px; resize: vertical; width: 100%; }
+.trainer-page-share { display:grid; gap:10px; }
+.trainer-page-share a { text-decoration:none; text-align:center; }
+.trainer-page-share input { min-width:0; width:100%; }
 </style>

@@ -1,22 +1,12 @@
 <script setup lang="ts">
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 import HomeHeader from '../layout/HomeHeader.vue'
+import { LEGAL_DOCUMENTS } from '../../../shared/legal-versions'
 const {
-  theme,
-  navigateTo,
-  customerForm,
-  signupContact,
-  signupGooglePhotoUrl,
-  signupStep,
-  customerStatus,
-  customerVerificationLink,
-  customerVerificationComplete,
-  customerSubmitting,
-  goBackFromTitle,
-  closeCustomerSignup,
-  pollCustomerVerification,
-  continueSignupContact,
-  sendCustomerSignup,
+  theme, signupContact, customerStatus, setGoogleButtonContainer, googleProfileStatus,
+  emailLoginPending, emailLoginSubmitting, emailLoginError,
+  continuePersonEmailSignup, resetPersonEmailSignup, pollEmailLogin,
+  goBackFromTitle, closeCustomerSignup,
 } = useFitpesoContext()
 </script>
 
@@ -34,132 +24,31 @@ const {
         >
           &lt;
         </button>
-        Cadastro de cliente
+        Inscreva-se na FitPeso
       </h1>
     </header>
-    <p v-if="customerStatus && !customerVerificationLink" class="status" role="status" aria-live="polite">
-      {{ customerStatus }}
-    </p>
-    <form
-      v-if="!customerVerificationLink && signupStep === 1"
-      class="form login-step-form"
-      @submit.prevent="continueSignupContact"
-    >
-      <p class="field-wide intro">Informe seu WhatsApp ou e-mail para iniciar o cadastro.</p>
-      <label class="field field-wide" for="signup-contact"
-        ><span class="field-label">WhatsApp ou e-mail</span>
-        <input
-          id="signup-contact"
-          v-model="signupContact"
-          name="signupContact"
-          autocomplete="username"
-          type="text"
-          maxlength="254"
-          placeholder="(21) 99999-9999 ou seu@email.com"
-          required
-        />
+    <p v-if="customerStatus" class="status" role="status">{{ customerStatus }}</p>
+    <form v-if="!emailLoginPending" class="form login-step-form" @submit.prevent="continuePersonEmailSignup">
+      <p class="field-wide intro">Informe seu e-mail ou continue com Google. Escolha seus perfis depois.</p>
+      <small class="field-wide">Consulte os <a :href="LEGAL_DOCUMENTS.terms" target="_blank" rel="noopener noreferrer">Termos de uso</a> e a <a :href="LEGAL_DOCUMENTS.privacy" target="_blank" rel="noopener noreferrer">Política de privacidade</a>. O aceite será solicitado após confirmar sua identidade, antes de criar seu perfil.</small>
+      <label class="field field-wide" for="signup-contact">
+        <span class="field-label">E-mail</span>
+        <input id="signup-contact" v-model="signupContact" name="email" type="email" autocomplete="email" maxlength="254" placeholder="voce@exemplo.com" required />
       </label>
-      <button class="primary-button field-wide" type="submit" :disabled="customerSubmitting">
-        {{ customerSubmitting ? 'Preparando confirmação…' : 'Continuar' }}
-      </button>
-    </form>
-    <form v-else-if="!customerVerificationLink" class="form" @submit.prevent="sendCustomerSignup">
-      <div v-if="signupGooglePhotoUrl" class="field-wide" style="display: flex; justify-content: center; padding: 0.5rem 0">
-        <img
-          :src="signupGooglePhotoUrl"
-          alt="Foto do seu perfil Google"
-          referrerpolicy="no-referrer"
-          width="88"
-          height="88"
-          style="width: 88px; height: 88px; border-radius: 50%; object-fit: cover"
-        />
+      <button class="primary-button field-wide" type="submit" :disabled="emailLoginSubmitting">{{ emailLoginSubmitting ? 'Enviando confirmação…' : 'Continuar' }}</button>
+      <div class="login-google-alternative field-wide">
+        <span>ou</span>
+        <div :ref="setGoogleButtonContainer" class="google-button-container"></div>
+        <small v-if="googleProfileStatus" role="status">{{ googleProfileStatus }}</small>
       </div>
-      <p class="field-wide intro">
-        Informe seu nome para concluir o cadastro. O WhatsApp é opcional agora e será obrigatório
-        quando você enviar uma solicitação de treinamento.
-      </p>
-      <label class="field field-wide" for="customer-name"
-        ><span class="field-label">Seu nome</span>
-        <input
-          id="customer-name"
-          v-model="customerForm.name"
-          name="customerName"
-          type="text"
-          autocomplete="name"
-          minlength="2"
-          maxlength="80"
-          placeholder="Como podemos chamar você?"
-          required
-        />
-      </label>
-      <label class="field field-wide" for="customer-whatsapp"
-        ><span class="field-label">WhatsApp com DDD <span>opcional no cadastro</span></span>
-        <input
-          id="customer-whatsapp"
-          v-model="customerForm.whatsapp"
-          name="customerWhatsapp"
-          type="tel"
-          autocomplete="tel"
-          inputmode="tel"
-          maxlength="20"
-          placeholder="(21) 99999-9999"
-        />
-      </label>
-      <label class="field field-wide" for="customer-email"
-        ><span class="field-label">E-mail <span>opcional</span></span>
-        <input
-          id="customer-email"
-          v-model="customerForm.email"
-          name="customerEmail"
-          type="email"
-          autocomplete="email"
-          maxlength="254"
-          placeholder="voce@exemplo.com"
-        />
-      </label>
-      <label class="field field-wide" for="customer-sex"><span class="field-label">Sexo</span><select id="customer-sex" v-model="customerForm.sex" required><option value="" disabled>Selecione o sexo</option><option value="masculino">Masculino</option><option value="feminino">Feminino</option></select></label>
-      <label class="field field-wide" for="customer-height"><span class="field-label">Altura (cm)</span><input id="customer-height" v-model.number="customerForm.heightCm" type="number" inputmode="decimal" min="80" max="250" step="0.1" placeholder="Ex.: 172" /><small>Sua altura é importante para calcular o IMC e outros indicadores da avaliação física.</small></label>
-      <button class="primary-button field-wide" type="submit" :disabled="customerSubmitting">
-        {{ customerSubmitting ? 'Preparando cadastro…' : customerForm.whatsapp ? 'Confirmar WhatsApp' : 'Concluir cadastro' }}
-      </button>
     </form>
     <div v-else class="customer-signup-confirmation">
-      <p class="status" role="status" aria-live="polite">{{ customerStatus }}</p>
-      <a
-        v-if="!customerVerificationComplete"
-        class="primary-button customer-verification-link"
-        :href="customerVerificationLink"
-        target="_blank"
-        rel="noopener noreferrer"
-        >Confirmar WhatsApp</a
-      >
-      <button
-        v-if="!customerVerificationComplete"
-        class="secondary-button"
-        type="button"
-        @click="pollCustomerVerification"
-      >
-        Código já enviado
-      </button>
-      <button v-else class="primary-button" type="button" @click="closeCustomerSignup">
-        Concluir cadastro
-      </button>
-      <small
-        >O botão abre uma conversa com a Beta e prepara o número, o código e o nome informados para
-        concluir a confirmação.</small
-      >
+      <h2>Confira seu e-mail</h2>
+      <p>Enviamos um link para <strong>{{ signupContact }}</strong>. Confirme o acesso para continuar.</p>
+      <button class="secondary-button" type="button" @click="pollEmailLogin">Já confirmei meu e-mail</button>
+      <button class="secondary-button" type="button" @click="resetPersonEmailSignup">Alterar e-mail</button>
     </div>
-    <p v-if="customerStatus && !customerVerificationLink" class="status" role="alert">
-      {{ customerStatus }}
-    </p>
-    <a
-      v-if="!customerVerificationLink"
-      href="/cadastro/personal"
-      @click.prevent="navigateTo('/cadastro/personal')"
-      class="secondary-button field-wide customer-signup-trainer-link"
-    >
-      Cadastrar-me como personal
-    </a>
+    <p v-if="emailLoginError" class="status" role="alert">{{ emailLoginError }}</p>
     <button class="back-button" type="button" @click="closeCustomerSignup">Início</button>
     <div
       class="box-footer"

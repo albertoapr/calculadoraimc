@@ -31,9 +31,7 @@ export function usePublicTrainerProfile(router: Router) {
   const publicTrainer = ref<PublicTrainer | null>(null)
   const publicTrainerBanner = ref('')
   const personalBrandFirstName = computed(() =>
-    personalName.value.endsWith(' Personal Trainer')
-      ? personalName.value.slice(0, -' Personal Trainer'.length)
-      : '',
+    publicTrainer.value?.name?.trim().split(/\s+/)[0] ?? '',
   )
   const trainerProfileFailed = ref(false)
   let lookupId = 0
@@ -52,7 +50,12 @@ export function usePublicTrainerProfile(router: Router) {
       const name = typeof trainer.name === 'string' ? trainer.name.trim() : ''
       if (!name) throw new Error('Invalid trainer profile')
       if (currentLookup !== lookupId) return
-      personalName.value = `${name.split(/\s+/)[0]} Personal Trainer`
+      if (trainerSlug.value && trainer.slug !== trainerSlug.value && /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(trainer.slug)) {
+        const route = router.currentRoute.value
+        await router.replace({ path: '/personal/' + trainer.slug, query: route.query, hash: route.hash })
+        if (currentLookup !== lookupId) return
+      }
+      personalName.value = `${name.split(/\s+/)[0]} ${trainer.graduacao === 'estagiario' ? 'Estagiário' : 'Personal Trainer'}`
       publicTrainer.value = trainer
       if (trainer.trainerId && trainer.bannerUpdatedAt) {
         try {

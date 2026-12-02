@@ -74,6 +74,7 @@ test('account profile loads and saves customer and trainer data outside the app 
           heightCm: 172,
         },
       }
+      account.editingProfile.cities.push('Nilópolis')
       await account.saveMyProfile()
       const update = calls.at(-1)!
       assert.equal(update.url, 'https://api.test/api/customers/update-profile')
@@ -97,6 +98,7 @@ test('account profile loads and saves customer and trainer data outside the app 
         authenticated: true,
         profile: {
           trainerId: 'trainer-1',
+          city: 'Mesquita', cities: ['Mesquita'],
           name: 'João Lima',
           whatsapp: '5521977776666',
           email: 'joao@example.com',
@@ -123,6 +125,7 @@ test('account profile loads and saves customer and trainer data outside the app 
 
       await account.openMyProfile()
       assert.equal(account.editingProfile.instagram, '@joao.personal')
+      assert.ok(account.trainerCompletion.value)
       assert.deepEqual(account.editingProfile.academias, ['Academia Central'])
       assert.equal(calls.at(-1)?.url, 'https://api.test/api/trainers/profile')
 
@@ -134,9 +137,59 @@ test('account profile loads and saves customer and trainer data outside the app 
         dateOfBirth: '1985-02-20',
         instagram: '@joao.personal',
         cref: '123-G/RJ',
+        graduacao: 'graduado',
+        slug: 'joao-lima',
         academias: ['Academia Central'],
+        academyIds: [], cities: ['Mesquita'], tagline: '', aboutMe: '', education: '', workingMethod: '', pricing: '',
       })
       assert.equal(applied?.trainerId, 'trainer-1')
+    })
+
+    await t.test('saving a trainer section uses persisted values for other sections and preserves their unsaved drafts', async () => {
+      const saved: TrainerAccountProfile = {
+        trainerId: 'trainer-2', city: 'Mesquita', cities: ['Mesquita'], academyIds: [],
+        name: 'João Lima', whatsapp: '5521977776666', email: 'joao@example.com',
+        instagram: '@joao.personal', cref: '123-G/RJ', slug: 'joao-lima', academias: [],
+        education: 'Educação Física', pricing: 'R$ 80 por aula', aboutMe: 'Descrição original',
+      }
+      let persisted = { ...saved }
+      globalThis.fetch = async (url, init) => {
+        if (String(url) === '/amplify_outputs.json') return Response.json({ custom: { imcApi: { endpoint: 'https://api.test' } } })
+        calls.push({ url: String(url), init })
+        if (String(url).endsWith('/update-profile')) persisted = { ...persisted, ...JSON.parse(String(init?.body)) }
+        return Response.json({ authenticated: true, profile: persisted })
+      }
+      const account = useAccountProfile({
+        isTrainer: () => true, getToken: () => 'trainer-token', openView: () => {},
+        isViewOpen: () => true, applyCustomerProfile: () => {}, applyTrainerSession: () => {},
+        afterCustomerSave: async () => {},
+      })
+      await account.openMyProfile()
+      const beforeProgress = account.trainerCompletion.value!.percent
+      account.editingProfile.aboutMe = 'Nova apresentação'
+      assert.equal(account.trainerCompletion.value!.percent, beforeProgress)
+      account.editingProfile.pricing = 'R$ 120 por aula'
+      account.editingProfile.instagram = 'rascunho inválido'
+      // Another session saved a price after this form was loaded.
+      persisted.pricing = 'R$ 90 por aula'
+      await account.saveTrainerSection('about')
+      const payload = JSON.parse(String(calls.at(-1)?.init?.body))
+      assert.equal(payload.aboutMe, 'Nova apresentação')
+      assert.equal(payload.pricing, 'R$ 90 por aula')
+      assert.equal(payload.instagram, '@joao.personal')
+      assert.equal(account.editingProfile.pricing, 'R$ 120 por aula')
+      assert.equal(account.editingProfile.instagram, 'rascunho inválido')
+      assert.equal(account.editingProfileStatus.value, 'Seção salva com sucesso.')
+      const afterSaveProgress = account.trainerCompletion.value!.percent
+      account.recordSavedTrainerMedia('another-trainer', 'googlePhotoUrl', 'https://example.com/photo.jpg')
+      assert.equal(account.trainerCompletion.value!.percent, afterSaveProgress)
+      account.recordSavedTrainerMedia('trainer-2', 'googlePhotoUrl', 'https://example.com/photo.jpg')
+      assert.equal(account.trainerCompletion.value!.percent, afterSaveProgress + 5)
+      account.recordSavedTrainerMedia('trainer-2', 'bannerUpdatedAt', '2026-11-30T00:00:00Z')
+      assert.equal(account.trainerCompletion.value!.percent, afterSaveProgress + 9)
+      await account.saveTrainerSection('pricing')
+      assert.equal(persisted.pricing, 'R$ 120 por aula')
+      assert.equal(persisted.aboutMe, 'Nova apresentação')
     })
   } finally {
     globalThis.fetch = originalFetch

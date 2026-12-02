@@ -52,6 +52,7 @@ const visibleTrainers = computed(() => {
     const matchesAcademy =
       !academy ||
       academy === 'outros' ||
+      !academies.some(name => name.trim()) ||
       academies.some((name) => name.trim().toLocaleLowerCase('pt-BR') === academy)
     return matchesAcademy && (!query || trainer.name.toLocaleLowerCase('pt-BR').includes(query))
   })
@@ -65,9 +66,21 @@ function toggleTrainer(id: string) {
 }
 watch(
   () => [form.city, form.gymName],
-  () => {
-    // Uma mudança de local invalida a seleção anterior, evitando envios para outra academia.
-    selectedTrainerIds.value = []
+  ([city, gym], [previousCity]) => {
+    if (city !== previousCity) {
+      selectedTrainerIds.value = []
+      return
+    }
+    // Preserve a selected professional when the chosen place is compatible,
+    // including trainers who work independently of registered gyms.
+    const place = (gym ?? '').trim().toLocaleLowerCase('pt-BR')
+    if (!place || place === 'outros') return
+    selectedTrainerIds.value = selectedTrainerIds.value.filter(id => {
+      const trainer = publicTrainers.value.find(item => item.trainerId === id)
+      if (!trainer) return false
+      const academies = [...(trainer.academias ?? []), trainer.gymName ?? '', trainer.academy ?? ''].map(value => value.trim().toLocaleLowerCase('pt-BR')).filter(Boolean)
+      return !academies.length || academies.includes(place)
+    })
   },
 )
 

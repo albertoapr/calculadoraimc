@@ -54,6 +54,7 @@ export type EligibleTrainer = {
   slug: string
   instagram?: string
   cref?: string
+  graduacao?: Graduacao
   sex?: string
   gender?: string
   academias?: string[]
@@ -108,6 +109,8 @@ export type TrainerReceivedRequest = {
   token: string
 }
 
+export type Graduacao = 'estagiario' | 'graduado' | 'pos_graduado'
+
 export type EditableProfile = {
   trainerId?: string
   city?: string
@@ -128,11 +131,15 @@ export type EditableProfile = {
   dateOfBirth: string
   instagram: string
   cref: string
+  graduacao?: Graduacao
   slug: string
   academias: string[]
 }
 
+export type QualificationStatus = 'INACTIVE' | 'PENDING_PHONE' | 'INTERN' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED'
 export type TrainerAccountProfile = IdentitySyncState & {
+  qualificationStatus?: QualificationStatus
+  canBeHired?: boolean
   city?: string
   cities?: string[]
   academyIds?: string[]
@@ -152,12 +159,16 @@ export type TrainerAccountProfile = IdentitySyncState & {
   dateOfBirth?: string
   instagram?: string
   cref?: string
+  graduacao?: Graduacao
   sex?: string
   slug?: string
   academias?: string[]
 }
 
 export type AdminTrainer = {
+  qualificationStatus?: QualificationStatus
+  canBeHired?: boolean
+  whatsappVerified?: boolean
   trainerId: string
   referralCode?: string
   referredByTrainerId?: string
@@ -167,6 +178,7 @@ export type AdminTrainer = {
   dateOfBirth: string
   sex: string
   cref: string
+  graduacao?: Graduacao
   instagram: string
   slug: string
   cities: string[]

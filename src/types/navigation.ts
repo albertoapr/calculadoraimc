@@ -7,6 +7,7 @@ export type AppViewMode =
   | 'customer-requests'
   | 'trainer-requests'
   | 'my-profile'
+  | 'person-profiles'
   | 'public-trainers'
   | 'select-trainers'
   | 'professional-registration'

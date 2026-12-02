@@ -6,6 +6,8 @@ const {
   isRootHome,
   goHome,
   customerSignedInName,
+  personAccount,
+  openPersonProfiles,
   customerPhotoUrl,
   customerIsAdmin,
   openAdminTrainers,
@@ -24,12 +26,12 @@ const {
   openTrainerReceivedRequests,
 } = useFitpesoContext()
 const profileLabel = computed(() =>
-  activeRole.value === 'ADMIN' ? 'Administrador' : activeRole.value === 'PERSONAL' ? 'Personal' : 'Cliente',
+  activeRole.value === 'ADMIN' ? 'Administrador' : activeRole.value === 'PERSONAL' ? 'Personal' : activeRole.value === 'CLIENTE' ? 'Cliente' : 'Minha conta',
 )
 const avatarLoadFailed = ref(false)
-const menuAvatarUrl = computed(() => avatarLoadFailed.value ? '' : (customerPhotoUrl.value || ''))
+const menuAvatarUrl = computed(() => avatarLoadFailed.value ? '' : (customerPhotoUrl.value || personAccount.value?.photo || ''))
 const menuInitials = computed(() => {
-  const name = (trainerSignedInId.value ? trainerSignedInName.value : customerSignedInName.value).trim()
+  const name = (trainerSignedInId.value ? trainerSignedInName.value : customerSignedInName.value || personAccount.value?.name || personAccount.value?.email || '').trim()
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]?.toUpperCase() ?? '').join('') || 'FP'
 })
 watch(customerPhotoUrl, () => { avatarLoadFailed.value = false })
@@ -75,7 +77,7 @@ onBeforeUnmount(() => {
     </button>
     <div class="fitpeso-home-header-actions">
       <nav
-        v-if="!trainerSignedInId && !customerSignedInName"
+        v-if="!trainerSignedInId && !customerSignedInName && !personAccount"
         class="customer-account-links header-auth-links header-inline-links"
         aria-label="Acesso de visitantes"
       >
@@ -83,12 +85,12 @@ onBeforeUnmount(() => {
         <span class="header-link-separator" aria-hidden="true">|</span>
         <RouterLink to="/cadastro/cliente/dados" class="header-signup-link">Inscreva-se</RouterLink>
       </nav>
-      <div v-if="trainerSignedInId || customerSignedInName" class="signed-in-header-row">
+      <div v-if="trainerSignedInId || customerSignedInName || personAccount" class="signed-in-header-row">
         <div class="signed-in-account-identity">
           <span class="account-greeting">
             Olá,
             {{
-              (trainerSignedInId ? trainerSignedInName : customerSignedInName).trim().split(/\s+/)[0]
+              (trainerSignedInId ? trainerSignedInName : customerSignedInName || personAccount?.name || 'Bem-vindo').trim().split(/\s+/)[0]
             }}
           </span>
           <button
@@ -134,12 +136,14 @@ onBeforeUnmount(() => {
             @click="closeMenu"
           >
             <button
+              v-if="trainerSignedInId || customerSignedInName"
               type="button"
               @click="trainerSignedInId ? openTrainerReceivedRequests() : openCustomerRequests()"
             >
               Solicitações
             </button>
-            <button type="button" @click="openMyProfile()">Meu cadastro</button>
+            <button v-if="trainerSignedInId || customerSignedInName" type="button" @click="openMyProfile()">Meu cadastro</button>
+            <button type="button" @click="openPersonProfiles()">Meus perfis / Adicionar perfil</button>
             <button v-if="selectableProfiles.length > 1" type="button" @click="openProfileChooser()">
               Alterar perfil
             </button>

@@ -21,6 +21,7 @@ export const screenRoutes: Array<{
   { path: '/minhas-solicitacoes', screen: 'customer-requests', access: 'customer' },
   { path: '/solicitacoes-recebidas', screen: 'trainer-requests', access: 'trainer' },
   { path: '/meu-cadastro', screen: 'my-profile', access: 'account' },
+  { path: '/meus-perfis', screen: 'person-profiles', access: 'public' },
   { path: '/sobre', screen: 'about', access: 'public' },
   { path: '/registro-profissional', screen: 'professional-registration', access: 'public' },
   { path: '/admin/cidades', screen: 'admin-cities', access: 'admin' },

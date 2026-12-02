@@ -128,6 +128,16 @@ test('home selection survives the training flow and submission preserves the req
     assert.equal(flow.draft.form.gymName, 'Academia Teste')
     assert.equal(flow.draft.form.age, '40')
 
+    // Direct public-profile entry keeps the specified professional selected,
+    // rather than inheriting the preceding home selection.
+    flow.homeSelectedTrainerIds.value = ['another-trainer']
+    await flow.request.openRequestForm({ trainerId: 'p1', city: 'Mesquita' })
+    assert.equal(flow.viewMode.value, 'contact')
+    assert.equal(flow.draft.form.city, 'Mesquita')
+    assert.deepEqual(flow.selectedTrainerIds.value, ['p1'])
+    assert.deepEqual(flow.homeSelectedTrainerIds.value, ['p1'])
+    assert.equal(flow.draft.form.gymName, 'Academia Teste')
+
     await flow.request.selectTrainersForDraft()
     assert.equal(flow.viewMode.value, 'select-trainers')
     flow.homeSelectedTrainerIds.value = []

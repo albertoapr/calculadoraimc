@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { qualificationLabel } from '../../utils/trainerQualification'
 import BirthDatePicker from '../../components/BirthDatePicker.vue'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 
@@ -25,6 +26,8 @@ const {
   cancelAdminTrainerEdit,
   saveAdminTrainer,
   deactivateAdminTrainer,
+  selectedAdminTrainer,
+  reviewSelectedTrainer,
   goHome,
 } = useFitpesoContext()
 const cityOptions = computed(() => {
@@ -94,6 +97,7 @@ const cityOptions = computed(() => {
         <span class="admin-trainer-list-main">
           <strong>{{ trainer.name }}</strong>
           <small>{{ trainer.cref || 'Sem CREF' }} · {{ trainer.cities.join(', ') }}</small>
+          <small>{{ qualificationLabel(trainer.qualificationStatus) }}</small>
           <small>Código: {{ trainer.referralCode || '—' }}</small>
           <small>Indicado por: {{ referringTrainerName(trainer.referredByTrainerId) }}</small>
         </span>
@@ -170,6 +174,15 @@ const cityOptions = computed(() => {
         <span class="field-label">CREF (opcional)</span>
         <input v-model="adminTrainerForm.cref" maxlength="40" placeholder="000000-G/RJ (opcional)" />
       </label>
+      <label class="field field-wide">
+        <span class="field-label">Graduação</span>
+        <select v-if="adminTrainerForm.cref.trim()" v-model="adminTrainerForm.graduacao">
+          <option value="graduado">Graduado</option>
+          <option value="pos_graduado">Pós-graduado</option>
+        </select>
+        <input v-else value="Estagiário" readonly />
+        <small v-if="!adminTrainerForm.cref.trim()">Sem CREF, o cadastro será classificado como estagiário.</small>
+      </label>
       <label class="field">
         <span class="field-label">Instagram</span>
         <input
@@ -232,6 +245,15 @@ const cityOptions = computed(() => {
         />
       </label>
 
+      <fieldset v-if="selectedAdminTrainer" class="field field-wide admin-trainer-options">
+        <legend>Habilitação para contratação</legend>
+        <strong>{{ qualificationLabel(selectedAdminTrainer.qualificationStatus) }}</strong>
+        <small>CREF salvo: {{ selectedAdminTrainer.cref || 'Não informado' }}. A aprovação exige conferência da identidade e da regularidade no conselho profissional.</small>
+        <a href="https://www.confef.org.br/confef/registrados/" target="_blank" rel="noopener noreferrer">Consultar CREF no CONFEF</a>
+        <button type="button" class="primary-button" :disabled="adminTrainerBusy || !selectedAdminTrainer.active || !selectedAdminTrainer.whatsappVerified || !selectedAdminTrainer.cref || adminTrainerForm.cref.trim().toUpperCase() !== selectedAdminTrainer.cref.trim().toUpperCase()" @click="reviewSelectedTrainer('APPROVED')">Aprovar CREF</button>
+        <button type="button" class="secondary-button" :disabled="adminTrainerBusy || !selectedAdminTrainer.cref" @click="reviewSelectedTrainer('REJECTED')">Não aprovar CREF</button>
+        <button type="button" class="secondary-button" :disabled="adminTrainerBusy || !selectedAdminTrainer.cref" @click="reviewSelectedTrainer('PENDING_REVIEW')">Retornar para análise</button>
+      </fieldset>
       <label v-if="selectedAdminTrainerId" class="admin-trainer-active field-wide">
         <input v-model="adminTrainerForm.active" type="checkbox" />
         Profissional ativo e visível nas buscas

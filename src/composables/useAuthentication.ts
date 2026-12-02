@@ -23,6 +23,7 @@ export type AuthenticationOptions = {
   saveRole: (role: 'customer' | 'trainer') => void
   applyCustomerProfile: (profile: CustomerAccountProfile) => void
   applyTrainerSession: (profile: TrainerAccountProfile) => void
+  applyPersonSession?: (token: string) => Promise<void>
   renderGoogleButton: (target: 'client') => Promise<void>
   beginCustomerSignup: (contact: string) => void
   goHome: () => void
@@ -636,7 +637,7 @@ export function useAuthentication(options: AuthenticationOptions) {
   async function pollEmailLogin() {
     if (
       disposed ||
-      !showCustomerLogin.value ||
+      (!showCustomerLogin.value && !showCustomerSignup.value) ||
       !emailLoginPending.value ||
       !emailLoginSessionToken.value
     )
@@ -644,7 +645,13 @@ export function useAuthentication(options: AuthenticationOptions) {
     const token = emailLoginSessionToken.value
     try {
       const { ok, body } = await queryEmailSession(token)
-      if (disposed) return
+      if (disposed || token !== emailLoginSessionToken.value || !emailLoginPending.value) return
+      if (ok && body.authenticated === true && body.role === 'person' && options.applyPersonSession) {
+        await options.applyPersonSession(token)
+        emailLoginPending.value = false
+        emailLoginPollTimer = undefined
+        return
+      }
       if (ok && body.authenticated === true && (body.role === 'trainer' || body.role === 'customer')) {
         const trainer = body.role === 'trainer'
         if (trainer) {
@@ -661,6 +668,7 @@ export function useAuthentication(options: AuthenticationOptions) {
         }
         emailLoginPending.value = false
         emailLoginPollTimer = undefined
+        showCustomerSignup.value = false
         await returnToRequestFormAfterLogin()
         return
       }
@@ -694,6 +702,11 @@ export function useAuthentication(options: AuthenticationOptions) {
       if (!ok || !result.authenticated || !result.sessionToken)
         throw new Error(result.error || 'Não foi possível confirmar o e-mail.')
       const token = result.sessionToken
+      if (result.role === 'person' && options.applyPersonSession) {
+        await options.applyPersonSession(token)
+        emailLoginPending.value = false
+        return
+      }
       if (result.role === 'trainer') {
         const profile = await loadTrainerSession(token)
         if (disposed) return

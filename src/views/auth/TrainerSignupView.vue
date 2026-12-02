@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { LEGAL_DOCUMENTS } from '../../../shared/legal-versions'
 import type { AcademyWrite } from '../../services/academiesService'
-import BirthDatePicker from '../../components/BirthDatePicker.vue'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 import HomeHeader from '../layout/HomeHeader.vue'
+import CityRequestForm from '../../components/CityRequestForm.vue'
+import type { City } from '../../services/citiesService'
 const {
   theme,
   activeCities,
@@ -18,18 +20,30 @@ const {
   trainerForm,
   trainerStatus,
   betaTrainerSignupToken,
+  trainerLegalInherited,
+  trainerAcceptTerms,
+  trainerAcknowledgePrivacy,
   betaAcademyHint,
   trainerVerificationLink,
+  trainerVerificationChecking,
+  trainerVerificationPending,
+  pollTrainerVerification,
+  continueTrainerPhone,
+  changeTrainerPhone,
   trainerSubmitting,
-  setGoogleButtonContainer,
-  googleProfileStatus,
   goBackFromTitle,
   closeTrainerSignup,
-  suggestTrainerSlug,
   sendTrainerSignup,
 } = useFitpesoContext()
 
 const signupCity = ref('')
+const extraCity = ref('')
+async function useAvailableCity(city: City) {
+  await loadActiveCities(true)
+  if (!activeCities.value.some(item => item.cityKey === city.cityKey)) return
+  if (!signupCity.value || signupCity.value === city.cityKey) signupCity.value = city.cityKey
+  else if (!extraCity.value) extraCity.value = city.cityKey
+}
 const signupAcademyId = ref('')
 const cityByAcademy = ref<Record<string, string>>({})
 const newAcademies = ref<AcademyWrite[]>([])
@@ -40,21 +54,24 @@ const academyCreateError = ref('')
 const academyChoices = computed(() => [...registeredAcademies.value, ...newAcademies.value.map((academy, index) => ({ ...academy, academyId: `draft-${index}`, state: activeCities.value.find(city => city.cityKey === academy.city)?.state ?? '', createdAt: '', updatedAt: '' }))])
 const academyLabel = (academy: { name: string; neighborhood: string }) => `${academy.name} — ${academy.neighborhood}`
 const signupOptions = computed(() => academyChoices.value
-  .filter(academy => academy.city === signupCity.value)
+  .filter(academy => academy.city === signupCity.value || (extraCity.value && academy.city === extraCity.value))
   .sort((a, b) => academyLabel(a).localeCompare(academyLabel(b), 'pt-BR')))
 watch(signupCity, () => { signupAcademyId.value = ''; addingAcademy.value = false; academyCreateError.value = '' })
+watch(() => trainerForm.cities[0], city => {
+  if (city && !signupCity.value) signupCity.value = city
+}, { immediate: true })
 function cityForAcademy(name: string) {
   const matches = academyChoices.value.filter(academy => academyLabel(academy) === name || academy.name === name)
   return matches.find(academy => academy.city === cityByAcademy.value[name])?.city ??
     (matches.length === 1 ? matches[0]?.city : matches.find(academy => trainerForm.cities.includes(academy.city))?.city)
 }
-const actingCities = computed(() => [...new Set(trainerForm.academias.map(cityForAcademy).filter((city): city is string => Boolean(city)))])
+const actingCities = computed(() => [...new Set([signupCity.value, extraCity.value, ...trainerForm.academias.map(cityForAcademy)].filter((city): city is string => Boolean(city)))])
 const chosenAcademy = computed(() => signupOptions.value.find(academy => academy.academyId === signupAcademyId.value))
 const canAdd = computed(() => {
   const academy = chosenAcademy.value
   return Boolean(academy && trainerForm.academias.length < 5 &&
     !trainerForm.academias.includes(academyLabel(academy)) &&
-    (actingCities.value.includes(academy.city) || actingCities.value.length < 2))
+    actingCities.value.length <= 2)
 })
 function addSignupAcademy() {
   const academy = chosenAcademy.value
@@ -74,7 +91,7 @@ function saveNewAcademy() {
     academyCreateError.value = 'Informe nome e bairro válidos (até 60 caracteres juntos, incluindo o separador).'
     return
   }
-  if (trainerForm.academias.length >= 5 || (!actingCities.value.includes(city) && actingCities.value.length >= 2)) {
+  if (trainerForm.academias.length >= 5 || actingCities.value.length > 2) {
     academyCreateError.value = 'Limite de cinco academias e duas cidades de atuação.'
     return
   }
@@ -99,9 +116,17 @@ function removeSignupAcademy(index: number) {
   trainerForm.cities = [...actingCities.value]
 }
 function submitSignup() {
-  if (academiesLoading.value || academiesError.value || !trainerForm.academias.length ||
-      trainerForm.academias.some(name => !cityForAcademy(name))) {
-    trainerStatus.value = 'Selecione pelo menos uma academia cadastrada e confira as academias informadas.'
+  if (activeCitiesLoading.value || activeCitiesError.value || !activeCities.value.some(city => city.cityKey === signupCity.value)) {
+    trainerStatus.value = 'Selecione uma cidade de atuação ativa.'
+    return
+  }
+  if (actingCities.value.length > 2) {
+    trainerStatus.value = 'Escolha até duas cidades de atuação.'
+    return
+  }
+  if (trainerForm.academias.length && (academiesLoading.value || academiesError.value ||
+      trainerForm.academias.some(name => !cityForAcademy(name)))) {
+    trainerStatus.value = 'Confira as academias selecionadas ou remova-as para concluir sem academia.'
     return
   }
   trainerForm.cities = [...actingCities.value]
@@ -142,19 +167,24 @@ function submitSignup() {
         perfil sem uma nova confirmação.
       </p>
       <p v-else class="intro">
-        Preencha seus dados para receber solicitações de usuários. Confirme o WhatsApp informado
-        para ativar seu perfil.
+        Informe seu WhatsApp para iniciar o cadastro.
       </p>
     </header>
 
-    <form class="form contact-fields trainer-signup-form" @submit.prevent="submitSignup">
-      <div v-if="!betaTrainerSignupToken" class="google-fill field-wide">
-        <p>Complete nome e e-mail com sua conta Google</p>
-        <div :ref="setGoogleButtonContainer" class="google-button-container"></div>
-        <small v-if="googleProfileStatus" role="status" aria-live="polite">{{
-          googleProfileStatus
-        }}</small>
-      </div>
+    <form v-if="!betaTrainerSignupToken && !trainerVerificationLink" class="form login-step-form" @submit.prevent="continueTrainerPhone">
+      <label class="field field-wide" for="trainer-initial-phone">
+        <span class="field-label">WhatsApp</span>
+        <input id="trainer-initial-phone" v-model="trainerForm.phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="(21) 99999-9999" required />
+      </label>
+      <button class="primary-button field-wide" type="submit" :disabled="trainerSubmitting">{{ trainerSubmitting ? 'Preparando confirmação…' : 'Continuar' }}</button>
+    </form>
+    <div v-else-if="trainerVerificationLink" class="customer-signup-confirmation">
+      <a class="primary-button" :href="trainerVerificationLink" target="_blank" rel="noopener noreferrer">Confirmar WhatsApp com a Beta</a>
+      <button class="secondary-button" type="button" :disabled="trainerVerificationChecking" @click="pollTrainerVerification">{{ trainerVerificationChecking ? 'Verificando…' : 'Já enviei a mensagem' }}</button>
+      <button class="secondary-button" type="button" @click="changeTrainerPhone">Alterar número</button>
+      <small>Envie a mensagem pela conta informada. A confirmação é automática ao retornar.</small>
+    </div>
+    <form v-else class="form contact-fields trainer-signup-form" @submit.prevent="submitSignup">
       <label v-if="referralCode" class="field field-wide" for="trainer-referral">
         <span class="field-label">Indicado por outro personal</span>
         <input id="trainer-referral" :value="referralCode" readonly aria-readonly="true" />
@@ -171,44 +201,15 @@ function submitSignup() {
           minlength="2"
           maxlength="80"
           placeholder="Seu nome completo"
-          @blur="suggestTrainerSlug"
           required
         />
-      </label>
-      <label class="field field-wide" for="trainer-sex"
-        ><span class="field-label">Sexo</span>
-        <select id="trainer-sex" v-model="trainerForm.sex" name="trainerSex" required>
-          <option disabled value="">Selecione</option>
-          <option value="masculino">Masculino</option>
-          <option value="feminino">Feminino</option>
-        </select>
-      </label>
-      <label class="field field-wide" for="trainer-slug"
-        ><span class="field-label">Endereço do seu perfil</span>
-        <input
-          id="trainer-slug"
-          v-model="trainerForm.slug"
-          name="trainerSlug"
-          type="text"
-          autocapitalize="none"
-          maxlength="40"
-          pattern="[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])"
-          placeholder="joao-silva"
-          required
-        />
-        <small
-          >Seu perfil será ativado em https://fitpeso.com.br/personal/{{
-            trainerForm.slug || 'seu-identificador'
-          }}
-          após a confirmação do WhatsApp.</small
-        >
       </label>
       <label class="field field-wide" for="trainer-phone"
-        ><span class="field-label">Telefone</span>
+        ><span class="field-label">WhatsApp confirmado</span>
         <input
           id="trainer-phone"
           v-model="trainerForm.phone"
-          :readonly="Boolean(betaTrainerSignupToken)"
+          readonly aria-readonly="true"
           name="trainerPhone"
           type="tel"
           autocomplete="tel"
@@ -216,14 +217,6 @@ function submitSignup() {
           maxlength="20"
           placeholder="(21) 99999-9999"
           required
-        />
-      </label>
-      <label class="field field-wide" for="trainer-birth-date"
-        ><span class="field-label">Data de nascimento <span>opcional</span></span>
-        <BirthDatePicker
-          id="trainer-birth-date"
-          v-model="trainerForm.dateOfBirth"
-          name="trainerBirthDate"
         />
       </label>
       <label class="field field-wide" for="trainer-email"
@@ -238,12 +231,9 @@ function submitSignup() {
           placeholder="voce@exemplo.com"
         />
       </label>
-      <fieldset class="availability-group field-wide">
-        <legend>Academias onde atende (até 5)</legend>
-        <small v-if="betaAcademyHint" role="status">{{ betaAcademyHint }}</small>
-        <label class="field field-wide" for="signup-city">
-          <span class="field-label">Cidade</span>
-          <select id="signup-city" v-model="signupCity" :disabled="activeCitiesLoading">
+      <label class="field field-wide" for="signup-city">
+          <span class="field-label">Cidade de atuação</span>
+          <select id="signup-city" v-model="signupCity" :disabled="activeCitiesLoading" required>
             <option value="">Selecione a cidade</option>
             <option v-for="city in activeCities" :key="city.cityId" :value="city.cityKey">{{ city.name }}, {{ city.state }}</option>
           </select>
@@ -252,6 +242,18 @@ function submitSignup() {
           {{ activeCitiesError }}
           <button type="button" class="secondary-button" @click="loadActiveCities(true)">Tentar novamente</button>
         </div>
+      <CityRequestForm @available="useAvailableCity" />
+      <label class="field field-wide" for="signup-extra-city">
+        <span class="field-label">Outra cidade de atuação (opcional)</span>
+        <select id="signup-extra-city" v-model="extraCity" :disabled="activeCitiesLoading">
+          <option value="">Nenhuma</option>
+          <option v-for="city in activeCities" :key="city.cityId" :value="city.cityKey" :disabled="city.cityKey === signupCity">{{ city.name }}, {{ city.state }}</option>
+        </select>
+      </label>
+      <details class="field-wide optional-signup-section" :open="Boolean(betaAcademyHint) || undefined">
+        <summary>Academias onde atende (opcional)</summary>
+        <small>Adicione até cinco academias, se desejar. Você também poderá fazer isso depois.</small>
+        <small v-if="betaAcademyHint" role="status">{{ betaAcademyHint }}</small>
         <p v-if="academiesLoading" role="status">Carregando academias…</p>
         <div v-else-if="academiesError" role="alert">
           {{ academiesError }}
@@ -260,7 +262,7 @@ function submitSignup() {
         <div class="public-academy-add">
           <select v-model="signupAcademyId" aria-label="Selecionar academia" :disabled="!signupCity || academiesLoading || Boolean(academiesError)">
             <option value="">Selecione uma academia</option>
-            <option v-for="academy in signupOptions" :key="academy.academyId" :value="academy.academyId">{{ academyLabel(academy) }}</option>
+            <option v-for="academy in signupOptions" :key="academy.academyId" :value="academy.academyId">{{ academyLabel(academy) }} ({{ academy.city }})</option>
           </select>
           <button type="button" class="secondary-button" :disabled="!canAdd" @click="addSignupAcademy">Adicionar</button>
         </div>
@@ -268,7 +270,7 @@ function submitSignup() {
           + Cadastrar academia
         </button>
         <div v-if="addingAcademy" class="signup-new-academy">
-          <p>Não encontrou sua academia em {{ signupCity }}? Informe os dados abaixo. Ela será cadastrada após a confirmação do seu WhatsApp.</p>
+          <p>Não encontrou sua academia em {{ signupCity }}? Informe os dados abaixo. Ela será cadastrada ao concluir seu cadastro.</p>
           <label class="field field-wide" for="signup-new-academy-name">
             <span class="field-label">Nome da academia</span>
             <input id="signup-new-academy-name" v-model="newAcademyName" maxlength="55" autocomplete="organization" @keydown.enter.prevent="saveNewAcademy" />
@@ -287,10 +289,33 @@ function submitSignup() {
           <button type="button" :aria-label="'Remover ' + gym" @click="removeSignupAcademy(index)">Remover</button>
         </div>
         <small>{{ trainerForm.academias.length }}/5 academias</small>
-        <small>Cidades de atuação: {{ actingCities.join(', ') || 'Nenhuma academia selecionada' }} (até 2)</small>
-      </fieldset>
+        <small>Cidades de atuação: {{ actingCities.join(', ') || 'Nenhuma cidade selecionada' }} (até 2)</small>
+      </details>
+      <label class="field field-wide" for="trainer-cref">
+        <span class="field-label">CREF (opcional)</span>
+        <input id="trainer-cref" v-model="trainerForm.cref" maxlength="40" placeholder="000000-G/RJ" />
+      </label>
+      <label class="field field-wide">
+        <span class="field-label">Graduação</span>
+        <select v-if="trainerForm.cref.trim()" v-model="trainerForm.graduacao">
+          <option value="graduado">Graduado</option>
+          <option value="pos_graduado">Pós-graduado</option>
+        </select>
+        <input v-else value="Estagiário" readonly />
+        <small v-if="!trainerForm.cref.trim()">Sem CREF, o cadastro será classificado como estagiário.</small>
+      </label>
+      <details class="field-wide optional-signup-section">
+        <summary>Outros dados (opcional)</summary>
+        <label class="field field-wide" for="trainer-sex">
+          <span class="field-label">Sexo</span>
+          <select id="trainer-sex" v-model="trainerForm.sex" name="trainerSex">
+            <option value="">Informar depois</option>
+            <option value="masculino">Masculino</option>
+            <option value="feminino">Feminino</option>
+          </select>
+        </label>
       <label class="field field-wide" for="trainer-instagram">
-        <span class="field-label">Perfil do Instagram <span v-if="betaTrainerSignupToken">(opcional; pode preencher depois)</span></span>
+        <span class="field-label">Perfil do Instagram <span>opcional</span></span>
         <input
           id="trainer-instagram"
           v-model="trainerForm.instagram"
@@ -299,38 +324,22 @@ function submitSignup() {
           autocomplete="url"
           maxlength="100"
           placeholder="@seuperfil ou instagram.com/seuperfil"
-          :required="!betaTrainerSignupToken"
         />
       </label>
-      <label class="field field-wide" for="trainer-cref"
-        ><span class="field-label"
-          >Registro do conselho de Educação Física <span>opcional</span></span
-        >
-        <input
-          id="trainer-cref"
-          v-model="trainerForm.cref"
-          name="cref"
-          type="text"
-          maxlength="40"
-          placeholder="Ex.: CREF 000000-G/RJ"
-        />
-      </label>
-      <button class="primary-button field-wide" type="submit" :disabled="trainerSubmitting">
-        {{ trainerSubmitting ? 'Salvando cadastro…' : betaTrainerSignupToken ? 'Concluir cadastro' : 'Enviar cadastro' }}
+      </details>
+      <fieldset v-if="!trainerLegalInherited" class="field field-wide">
+        <legend>Termos e privacidade</legend>
+        <label><input v-model="trainerAcceptTerms" type="checkbox" required /> Li e aceito os <a :href="LEGAL_DOCUMENTS.terms" target="_blank" rel="noopener noreferrer">Termos de uso</a>.</label>
+        <label><input v-model="trainerAcknowledgePrivacy" type="checkbox" required /> Li e estou ciente da <a :href="LEGAL_DOCUMENTS.privacy" target="_blank" rel="noopener noreferrer">Política de privacidade</a>.</label>
+      </fieldset>
+      <small v-else class="field-wide">Termos e política de privacidade já confirmados na sua conta.</small>
+      <button class="primary-button field-wide" type="submit" :disabled="trainerSubmitting || trainerVerificationPending || (!trainerLegalInherited && (!trainerAcceptTerms || !trainerAcknowledgePrivacy))">
+        {{ trainerSubmitting ? 'Salvando cadastro…' : 'Criar meu perfil' }}
         <span aria-hidden="true">→</span>
       </button>
-      <p v-if="trainerStatus" class="status field-wide" role="status" aria-live="polite">
-        {{ trainerStatus }}
-      </p>
-      <a
-        v-if="trainerVerificationLink"
-        class="primary-button field-wide"
-        :href="trainerVerificationLink"
-        target="_blank"
-        rel="noopener noreferrer"
-        >Confirmar WhatsApp com a Beta <span aria-hidden="true">→</span></a
-      >
+      <button class="secondary-button field-wide" type="button" :disabled="trainerSubmitting" @click="changeTrainerPhone">Alterar número</button>
     </form>
+    <p v-if="trainerStatus" class="status field-wide" role="status" aria-live="polite">{{ trainerStatus }}</p>
     <button class="back-button" type="button" @click="closeTrainerSignup">Início</button>
     <div
       class="box-footer"
@@ -392,6 +401,10 @@ function submitSignup() {
 </template>
 
 <style scoped>
+.optional-signup-section { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.optional-signup-section summary { cursor: pointer; font-weight: 600; }
+.optional-signup-section > :not(summary) { margin-top: 10px; }
+
 .signup-new-academy-button { width: 100%; margin-top: 8px; }
 .signup-new-academy { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; min-width: 0; }
 .signup-new-academy input { width: 100%; min-width: 0; }

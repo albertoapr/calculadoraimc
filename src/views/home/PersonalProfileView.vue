@@ -1,9 +1,22 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import defaultBanner from '../../assets/root-home-personal.jpg'
 import RequestAccordionItem from '../../components/RequestAccordionItem.vue'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 
-const { openRequestForm, publicTrainer, publicTrainerBanner } = useFitpesoContext()
+const { startTrainingRequestForPublicTrainer, publicTrainer, publicTrainerBanner } = useFitpesoContext()
+const startingRequest = ref(false)
+const requestError = ref('')
+const bannerFailed = ref(false)
+watch([publicTrainerBanner, () => publicTrainer.value?.trainerId], () => { bannerFailed.value = false; requestError.value = '' })
+async function trainWithMe() {
+  if (startingRequest.value) return
+  startingRequest.value = true
+  requestError.value = ''
+  try { await startTrainingRequestForPublicTrainer() }
+  catch (error) { requestError.value = error instanceof Error ? error.message : 'Não foi possível iniciar a solicitação.' }
+  finally { startingRequest.value = false }
+}
 
 const sections = [
   { key: 'aboutMe', label: 'Sobre mim', icon: '👤' },
@@ -14,6 +27,8 @@ const sections = [
 
 type ProfileSection = (typeof sections)[number]['key']
 const expandedSection = ref<ProfileSection | null>(null)
+const visibleSections = computed(() => sections.filter(section => Boolean(publicTrainer.value?.[section.key]?.trim())))
+watch(() => publicTrainer.value?.trainerId, () => { expandedSection.value = null })
 
 function toggleSection(section: ProfileSection) {
   expandedSection.value = expandedSection.value === section ? null : section
@@ -22,16 +37,27 @@ function toggleSection(section: ProfileSection) {
 
 <template>
   <div class="personal-public-page">
-    <div v-if="publicTrainer?.bannerUpdatedAt" class="personal-banner">
-      <img v-if="publicTrainerBanner" :src="publicTrainerBanner" :alt="`Banner de ${publicTrainer.name}`"
-        width="1069" height="594" decoding="async" />
-      <div v-else class="personal-banner-loading">Carregando foto…</div>
+    <div class="personal-banner">
+      <img :src="publicTrainerBanner && !bannerFailed ? publicTrainerBanner : defaultBanner"
+        :alt="publicTrainerBanner && !bannerFailed ? `Banner de ${publicTrainer?.name || 'personal'}` : 'Personal trainer orientando um treino na academia'"
+        width="1069" height="594" decoding="async" @error="bannerFailed = true" />
     </div>
     <p v-if="publicTrainer?.tagline" class="personal-subtitle">{{ publicTrainer.tagline }}</p>
+    <p v-if="publicTrainer?.graduacao === 'estagiario'" class="personal-subtitle">Estagiário de Educação Física</p>
+    <p v-else-if="publicTrainer && !publicTrainer.canBeHired" class="personal-subtitle">Perfil em análise — indisponível para contratação.</p>
 
-    <div class="personal-info-accordion">
+    <div v-if="publicTrainer?.canBeHired === true" class="home-actions personal-training-action">
+      <div class="home-action">
+        <button class="primary-button" type="button" :disabled="startingRequest" @click="trainWithMe">
+          {{ startingRequest ? 'Preparando solicitação…' : 'Treine comigo' }}
+        </button>
+      </div>
+    </div>
+    <p v-if="requestError" class="status" role="alert">{{ requestError }}</p>
+
+    <div v-if="visibleSections.length" class="personal-info-accordion">
       <RequestAccordionItem
-        v-for="section in sections"
+        v-for="section in visibleSections"
         :key="section.key"
         :open="expandedSection === section.key"
       >
@@ -56,18 +82,12 @@ function toggleSection(section: ProfileSection) {
           :id="`public-personal-panel-${section.key}`"
           class="request-accordion-panel personal-info-content"
         >
-          {{ publicTrainer?.[section.key] || 'Informações em breve.' }}
+          {{ publicTrainer?.[section.key] }}
         </div>
       </RequestAccordionItem>
     </div>
 
-    <div class="home-actions">
-      <div class="home-action">
-        <button class="primary-button" type="button" @click="openRequestForm">
-          Treine comigo
-        </button>
-      </div>
-    </div>
+
   </div>
 </template>
 
@@ -76,7 +96,7 @@ function toggleSection(section: ProfileSection) {
 .personal-subtitle { margin: 8px auto 16px; text-align: center; font-size: clamp(16px, 3.8vw, 21px); font-weight: 600; line-height: 1.35; color: var(--muted); }
 .personal-banner { width: 100%; aspect-ratio: 1069 / 594; overflow: hidden; border-radius: 10px; background: var(--line); margin-bottom: 18px; }
 .personal-banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.personal-banner-loading { display: grid; place-items: center; height: 100%; color: var(--muted); }
+.personal-training-action { margin: 12px 0 16px; }
 .personal-info-accordion { display: grid; gap: 12px; margin: 12px 0 24px; }
 .personal-info-content { white-space: pre-wrap; line-height: 1.55; overflow-wrap: anywhere; }
 </style>

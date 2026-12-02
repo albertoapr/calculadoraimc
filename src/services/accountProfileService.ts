@@ -20,10 +20,14 @@ export async function updateAccountProfile(
     | {
         name: string
         dateOfBirth: string
+        sex?: 'masculino' | 'feminino'
+        slug?: string
         instagram: string
         cref: string
+        graduacao?: 'estagiario' | 'graduado' | 'pos_graduado'
         academias: string[]
         academyIds: string[]
+        cities?: string[]
         tagline?: string
         aboutMe?: string
         education?: string

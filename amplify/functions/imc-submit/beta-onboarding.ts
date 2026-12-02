@@ -1,4 +1,5 @@
 import { getCityKeys } from './cities'
+import { isCurrentLegalAcceptance } from './legal-acceptance'
 import { createHash, randomBytes } from 'node:crypto'
 import {
   ConditionalCheckFailedException, DynamoDBClient, GetItemCommand, PutItemCommand,
@@ -330,6 +331,7 @@ export async function completeBetaTrainerSignup(
     proof: {
       betaSignupSessionHash: string
       issuedSessionToken: string
+      personId?: string
       academyId?: string
       academyName?: string
       academyCity?: string
@@ -349,13 +351,15 @@ export async function completeBetaTrainerSignup(
         record.consumedAt?.N || Number(record.expiresAt?.N ?? 0) <= now)
       return reply(401, { error: 'Confirmação expirada. Solicite outro link à Beta.' })
     if (data?.whatsapp !== whatsapp || !validRegistration(data)) return reply(400, {
-      error: 'Confira nome, WhatsApp, sexo, cidade e os dados obrigatórios.',
+      error: 'Confira nome, WhatsApp, cidade e os dados informados.',
     })
+    if (!record.pessoa_id?.S && !isCurrentLegalAcceptance(data?.legalAcceptance)) return reply(400, { error: 'Aceite os termos atuais e confirme a leitura da política de privacidade.' })
     if ((await betaTrainersByPhone(whatsapp)).length)
       return reply(409, { error: 'WhatsApp já vinculado a um personal. Procure o suporte ou faça login.' })
     const sessionToken = randomBytes(32).toString('base64url')
     const result = await register(data!, {
       betaSignupSessionHash: hash(proofToken), issuedSessionToken: sessionToken,
+      ...(record.pessoa_id?.S ? { personId: record.pessoa_id.S } : {}),
       ...(record.academyId?.S && record.academyName?.S && record.city?.S ? {
         academyId: record.academyId.S, academyName: record.academyName.S, academyCity: record.city.S,
       } : {}),
@@ -370,6 +374,7 @@ export async function completeBetaTrainerSignup(
       return reply(400, { error: 'Selecione cidades ativas.' })
     if (error instanceof Error && error.message === 'INVALID_TRAINER_REFERRAL')
       return reply(400, { error: 'Código de indicação inválido ou personal indicador inativo.' })
+    if (error instanceof Error && error.message === 'TRAINER_PHONE_REGISTERED') return reply(409, { error: 'WhatsApp já vinculado a um personal. Faça login ou procure o suporte.' })
     if (error instanceof Error && error.name === 'TrainerSlugUnavailableError')
       return reply(409, { error: 'Endereço do perfil já está em uso. Escolha outro.' })
     console.error('[beta-onboarding] Trainer complete failed', { errorClass: error instanceof Error ? error.name : typeof error })

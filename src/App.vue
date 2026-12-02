@@ -6,6 +6,7 @@ import TrainerSignupView from './views/auth/TrainerSignupView.vue'
 import LoginView from './views/auth/LoginView.vue'
 import ProfileSelectionDialog from './views/auth/ProfileSelectionDialog.vue'
 import CustomerSignupView from './views/auth/CustomerSignupView.vue'
+import PersonProfilesView from './views/auth/PersonProfilesView.vue'
 import HomeHeader from './views/layout/HomeHeader.vue'
 import PageHeader from './views/layout/PageHeader.vue'
 import CitySelector from './views/layout/CitySelector.vue'
@@ -106,18 +107,19 @@ const {
         <CitySelector />
       </div>
       <PageHeader
-        v-if="!viewMode.startsWith('admin-') && !(viewMode === 'home' && !result && isRootHome)"
+        v-if="viewMode !== 'person-profiles' && !viewMode.startsWith('admin-') && !(viewMode === 'home' && !result && isRootHome)"
       />
       <CitySelector
         v-if="
           !viewMode.startsWith('admin-') &&
-          viewMode !== 'public-trainers' &&
+          viewMode !== 'public-trainers' && viewMode !== 'person-profiles' &&
           viewMode !== 'home'
         "
       />
       <HomeView v-if="viewMode === 'home' && !result && isRootHome" />
 
       <MyProfileView v-if="viewMode === 'my-profile'" />
+      <PersonProfilesView v-if="viewMode === 'person-profiles'" />
 
       <TrainerRequestView v-if="viewMode === 'trainer-request'" />
 

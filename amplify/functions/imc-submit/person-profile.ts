@@ -1,6 +1,7 @@
-import { DynamoDBClient, GetItemCommand, UpdateItemCommand, type AttributeValue } from '@aws-sdk/client-dynamodb'
+import { DynamoDBClient, GetItemCommand, QueryCommand, UpdateItemCommand, type AttributeValue } from '@aws-sdk/client-dynamodb'
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3'
 import { createHash, randomUUID } from 'node:crypto'
+import { findPersonIdByIdentification } from './identity-store'
 
 const db = new DynamoDBClient({})
 const photos = new S3Client({})
@@ -24,7 +25,38 @@ const table = () => {
   return name
 }
 
-export type PersonFields = { name: string; googlePhotoUrl: string; dateOfBirth: string }
+export type PersonFields = { name: string; googlePhotoUrl: string; dateOfBirth: string; email?: string }
+
+const validEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+
+/** Only for authenticated profile reads. Prefer an email verified for the same
+ * canonical person, not an unrelated identifier or an unverified contact value.
+ * Legacy email remains the fallback until the identity migration is complete. */
+async function sharedEmail(pessoaId: string, record: Record<string, AttributeValue>, fallback: string): Promise<string> {
+  const candidate = record.contato_email?.S?.trim().toLowerCase() ?? ''
+  if (validEmail(candidate) && await findPersonIdByIdentification('EMAIL', candidate) === pessoaId) return candidate
+  if (fallback.trim()) return fallback
+  const tableName = process.env.FITPESO_PESSOA_IDENTIFICACAO_TABLE
+  if (!tableName) return fallback
+  const verified = new Set<string>()
+  let cursor: Record<string, AttributeValue> | undefined
+  do {
+    const page = await db.send(new QueryCommand({
+      TableName: tableName, IndexName: 'IdentificacoesByPessoa',
+      KeyConditionExpression: 'pessoa_id = :person',
+      ExpressionAttributeValues: { ':person': { S: pessoaId } },
+      ExclusiveStartKey: cursor,
+    }))
+    for (const item of page.Items ?? []) {
+      const key = item.identificationKey?.S ?? ''
+      const email = key.startsWith('EMAIL#') ? key.slice(6) : ''
+      if (validEmail(email) && await findPersonIdByIdentification('EMAIL', email) === pessoaId) verified.add(email)
+    }
+    if (verified.size > 1) return fallback
+    cursor = page.LastEvaluatedKey
+  } while (cursor)
+  return verified.size === 1 ? [...verified][0]! : fallback
+}
 
 /** Pessoa é a fonte canônica de dados compartilhados por todos os perfis. */
 export async function loadPersonFields(
@@ -40,6 +72,8 @@ export async function loadPersonFields(
     name: record.Item.nome?.S || fallback.name,
     googlePhotoUrl: await loadStoredPersonPhoto(pessoaId, record.Item) || record.Item.googlePhotoUrl?.S || fallback.googlePhotoUrl,
     dateOfBirth: record.Item.nascimento?.S || fallback.dateOfBirth,
+    // Public profile callers do not request an email; never include it there.
+    ...(fallback.email !== undefined ? { email: await sharedEmail(pessoaId, record.Item, fallback.email) } : {}),
   }
 }
 

@@ -13,7 +13,7 @@ export type CustomerSignupInput = {
 export type TrainerSignupInput = {
   name: string
   sex: string
-  slug: string
+  slug?: string
   whatsapp: string
   dateOfBirth?: string
   email?: string
@@ -23,6 +23,7 @@ export type TrainerSignupInput = {
   newAcademies?: AcademyWrite[]
   instagram: string
   cref?: string
+  graduacao?: 'estagiario' | 'graduado' | 'pos_graduado'
   referralCode?: string
   googleCredential?: string
 }
@@ -95,7 +96,7 @@ export async function redeemBetaTrainerSignup(code: string) {
 }
 
 export async function completeBetaTrainerSignup(
-  payload: TrainerSignupInput & { onboardingSessionToken: string },
+  payload: TrainerSignupInput & { onboardingSessionToken: string; legalAcceptance?: { termsVersion: string; privacyVersion: string; acceptTerms: boolean; acknowledgePrivacy: boolean } },
   signal?: AbortSignal,
 ) {
   const response = await requestApi<{
@@ -113,6 +114,8 @@ export async function registerTrainer(payload: TrainerSignupInput, signal?: Abor
   const response = await requestApi<{
     registered?: boolean
     verificationCode?: string
+    browserToken?: string
+    expiresAt?: number
     slug?: string
     error?: string
   }>('/api/trainers/register', {
@@ -129,5 +132,27 @@ export async function registerTrainer(payload: TrainerSignupInput, signal?: Abor
   return {
     verificationCode: response.body.verificationCode,
     slug: response.body.slug,
+    browserToken: response.body.browserToken,
+    expiresAt: response.body.expiresAt,
   }
+}
+
+export async function queryTrainerSignup(code: string, browserToken: string, signal?: AbortSignal) {
+  return requestApi<{ authenticated?: boolean; expired?: boolean; error?: string }>('/api/trainers/verification-status', {
+    method: 'POST', body: { code, browserToken }, signal,
+  })
+}
+
+export async function startCustomerPhoneSignup(whatsapp: string, sessionToken: string, signal?: AbortSignal, role: 'customer' | 'trainer' | 'person' = 'customer') {
+  const result = await requestApi<{ started?: boolean; verificationCode?: string; expiresAt?: number; error?: string }>('/api/signup/start-phone', { method: 'POST', signal, body: { whatsapp, sessionToken, role } })
+  if (!result.ok || !result.body.started || !result.body.verificationCode || !result.body.expiresAt) throw apiError(result, 'Não foi possível iniciar a confirmação.')
+  return { code: result.body.verificationCode, expiresAt: result.body.expiresAt }
+}
+export async function checkCustomerPhoneSignup(code: string, sessionToken: string, signal?: AbortSignal) {
+  return requestApi<{ verified?: boolean; expired?: boolean; whatsapp?: string; name?: string }>('/api/signup/status-phone', { method: 'POST', signal, body: { code, sessionToken } })
+}
+export async function finishCustomerPhoneSignup(payload: { code: string; sessionToken: string; name: string; email: string; sex: 'masculino' | 'feminino'; heightCm?: number }, signal?: AbortSignal) {
+  const result = await requestApi<{ registered?: boolean; authenticated?: boolean; whatsapp?: string; error?: string }>('/api/customers/register', { method: 'POST', body: payload, signal })
+  if (!result.ok || !result.body.registered || !result.body.authenticated || !result.body.whatsapp) throw apiError(result, 'Não foi possível concluir o cadastro.')
+  return result.body.whatsapp
 }
