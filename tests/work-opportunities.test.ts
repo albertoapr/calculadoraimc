@@ -53,3 +53,18 @@ test('aceita hora-aula ausente ou nula e valida gênero', () => {
   assert.equal(parseOpportunity({ ...full, gender: 'invalid' }), null)
   assert.equal(parseOpportunity({ ...full, gender: undefined })?.gender, 'any')
 })
+
+test('aceita requisitos, substituição e contatos separados', () => {
+  const requirements = ['CREF ativo', 'Experiência', 'Comunicação', 'Proatividade', 'Responsabilidade']
+  const value = parseOpportunity({ ...full, contact: '', email: 'vaga@example.test', whatsapp: '(21) 99999-9999', requirements, substituteTeacher: true })
+  assert.equal(value?.email, 'vaga@example.test')
+  assert.equal(value?.whatsapp, '(21) 99999-9999')
+  assert.deepEqual(value?.requirements, requirements)
+  assert.equal(value?.substituteTeacher, true)
+  assert.equal(parseOpportunity(full)?.email, '')
+  assert.deepEqual(parseOpportunity(full)?.requirements, [])
+  assert.equal(parseOpportunity(full)?.substituteTeacher, false)
+  for (const change of [{ email: 'inválido' }, { whatsapp: 'abc' }, { requirements: ['Outro'] }, { substituteTeacher: 'sim' }]) {
+    assert.equal(parseOpportunity({ ...full, ...change }), null)
+  }
+})

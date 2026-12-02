@@ -6,6 +6,10 @@ export type OpportunityDraft = {
   companyName: string
   modalities: string[]
   contact: string
+  email: string
+  whatsapp: string
+  requirements: string[]
+  substituteTeacher: boolean
   cityId: string
   neighborhood: string
   vacancyTypes: string[]

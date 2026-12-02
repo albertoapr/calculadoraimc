@@ -17,7 +17,7 @@ type Opportunity = OpportunityFields & {
 const result = (status: number, body: Record<string, unknown>) => ({ status, body })
 const fail = (status: number, error: string) => result(status, { error })
 function fromItem(item: Item): Opportunity {
-  return { gender: 'any', ...JSON.parse(item.details.S!), opportunityId: item.opportunityId.S!,
+  return { gender: 'any', email: '', whatsapp: '', requirements: [], substituteTeacher: false, ...JSON.parse(item.details.S!), opportunityId: item.opportunityId.S!,
     personalId: item.personalId.S!, status: item.status.S!, createdAt: item.createdAt.S!,
     updatedAt: item.updatedAt.S!, expiresAt: Number(item.expiresAt.N) }
 }

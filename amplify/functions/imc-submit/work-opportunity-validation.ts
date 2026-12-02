@@ -1,12 +1,17 @@
 export const opportunityLifetimeSeconds = 7 * 24 * 60 * 60
 export const weekDays = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
 export const vacancyTypes = ['Professor', 'Estagiário']
+export const requirementOptions = ['CREF ativo', 'Experiência', 'Comunicação', 'Proatividade', 'Responsabilidade']
 export type OpportunityFields = {
   publicationType: 'full' | 'contact'
   gender: 'male' | 'female' | 'any'
   companyName: string
   modalities: string[]
   contact: string
+  email: string
+  whatsapp: string
+  requirements: string[]
+  substituteTeacher: boolean
   cityId: string
   city: string
   neighborhood: string
@@ -35,11 +40,21 @@ export function parseOpportunity(data: Record<string, unknown> | null): Opportun
   const companyName = str('companyName', 120)
   const contact = str('contact', 200)
   const modalities = list('modalities')
-  if (!companyName || !contact || !modalities?.length) return null
+  const email = data.email === undefined ? '' : str('email', 254)
+  const whatsapp = data.whatsapp === undefined ? '' : str('whatsapp', 30)
+  if (data.email !== undefined && (typeof data.email !== 'string' || data.email.trim() !== email)) return null
+  if (data.whatsapp !== undefined && (typeof data.whatsapp !== 'string' || data.whatsapp.trim() !== whatsapp)) return null
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null
+  if (whatsapp && (!/^[+()\d .-]+$/.test(whatsapp) || !/^(?:[1-9]\d{9,10}|55[1-9]\d{9,10})$/.test(whatsapp.replace(/\D/g, '')))) return null
+  const requirements = data.requirements === undefined ? [] : list('requirements', 5)
+  if (!requirements || requirements.some(v => !requirementOptions.includes(v))) return null
+  const substituteTeacher = data.substituteTeacher ?? false
+  if (typeof substituteTeacher !== 'boolean') return null
+  if (!companyName || !(contact || email || whatsapp) || !modalities?.length) return null
   const gender = data.gender ?? 'any'
   if (gender !== 'male' && gender !== 'female' && gender !== 'any') return null
   const base: OpportunityFields = {
-    publicationType: data.publicationType, gender, companyName, modalities, contact,
+    publicationType: data.publicationType, gender, companyName, modalities, contact, email, whatsapp, requirements, substituteTeacher,
     cityId: '', city: '', neighborhood: '', vacancyTypes: [], weekDays: [], startTime: '',
     endTime: '', hourlyRateCents: null, benefits: [], description: '',
   }

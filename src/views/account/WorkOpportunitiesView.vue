@@ -8,9 +8,10 @@ const props = defineProps<{ publish: boolean }>()
 const router = useRouter()
 const days = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
 const types = ['Professor', 'Estagiário']
+const requirementOptions = ['CREF ativo', 'Experiência', 'Comunicação', 'Proatividade', 'Responsabilidade']
 const benefitOptions = ['Carteira assinada', 'Vale-transporte', 'Vale-alimentação', 'Vale-refeição', 'Plano de saúde']
 const empty = (): OpportunityDraft => ({
-  publicationType: 'full', gender: 'any', companyName: '', modalities: [], contact: '', cityId: '',
+  publicationType: 'full', gender: 'any', companyName: '', modalities: [], contact: '', email: '', whatsapp: '', requirements: [], substituteTeacher: false, cityId: '',
   neighborhood: '', vacancyTypes: [], weekDays: [], startTime: '', endTime: '',
   hourlyRateCents: null, benefits: [], description: '',
 })
@@ -70,7 +71,7 @@ function openNew() {
   void router.push('/oportunidades/divulgar')
 }
 function edit(v: WorkOpportunity) {
-  draft.value = { ...empty(), ...v, modalities: [...v.modalities], vacancyTypes: [...v.vacancyTypes], weekDays: [...v.weekDays], benefits: v.benefits.filter(b => benefitOptions.includes(b)) }
+  draft.value = { ...empty(), ...v, requirements: [...(v.requirements ?? [])], modalities: [...v.modalities], vacancyTypes: [...v.vacancyTypes], weekDays: [...v.weekDays], benefits: v.benefits.filter(b => benefitOptions.includes(b)) }
   modalityInput.value = v.modalities.join(', ')
   otherBenefits.value = v.benefits.filter(b => !benefitOptions.includes(b)).join(', ')
   rate.value = v.hourlyRateCents === null ? null : v.hourlyRateCents / 100
@@ -87,6 +88,7 @@ async function save() {
     const body = { ...draft.value, modalities: split(modalityInput.value),
       benefits: [...new Set([...draft.value.benefits, ...split(otherBenefits.value)])],
       hourlyRateCents: rate.value === null || rate.value === '' ? null : Math.round(Number(rate.value) * 100) }
+    if (!body.contact && !body.email && !body.whatsapp) throw new Error('Informe pelo menos um meio de contato.')
     if (!body.modalities.length) throw new Error('Informe pelo menos uma modalidade.')
     if (body.publicationType === 'full' && (!body.vacancyTypes.length || !body.weekDays.length)) throw new Error('Selecione o tipo de vaga e os dias da semana.')
     await saveWorkOpportunity(body, editingId.value || undefined)
@@ -114,19 +116,23 @@ function selectTab(value: boolean) {
   filterModality.value = ''
   mine.value = value
 }
+const interestMessage = 'Achei essa oportunidade de trabalho na fitpeso.com.br, tenho interesse. Gostaria de saber mais informações sobre a vaga.'
+function whatsappLink(contact: string) {
+  if (!/^[+()\d .-]+$/.test(contact)) return ''
+  const digits = contact.replace(/\D/g, '')
+  const number = /^[1-9]\d{9,10}$/.test(digits) ? '55' + digits : /^55[1-9]\d{9,10}$/.test(digits) ? digits : ''
+  return number ? 'https://wa.me/' + number + '?text=' + encodeURIComponent(interestMessage) : ''
+}
 function contactLink(contact: string) {
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) return 'mailto:' + contact
-  if (/^[+()\d .-]+$/.test(contact)) {
-    const digits = contact.replace(/\D/g, '')
-    if (digits.length === 10 || digits.length === 11) return 'https://wa.me/55' + digits
-    if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) return 'https://wa.me/' + digits
-  }
-  return ''
+  return whatsappLink(contact)
 }
 async function share(v: WorkOpportunity) {
   const text = [v.companyName, v.city, v.neighborhood, v.vacancyTypes.join(' / '), 'Gênero: ' + genderLabel(v.gender), v.modalities.join(', '),
     v.weekDays.join(', '), v.startTime && v.endTime ? v.startTime + '–' + v.endTime : '',
-    money(v.hourlyRateCents), v.benefits.join(', '), v.description, 'Contato: ' + v.contact,
+    money(v.hourlyRateCents), v.benefits.join(', '), v.substituteTeacher ? 'Professor substituto' : '',
+    v.requirements?.length ? 'Requisitos: ' + v.requirements.join(', ') : '', v.description,
+    v.contact ? 'Contato: ' + v.contact : '', v.email ? 'E-mail: ' + v.email : '', v.whatsapp ? 'WhatsApp: ' + v.whatsapp : '',
     'Oportunidade FitPeso — válida até ' + new Date(v.expiresAt * 1000).toLocaleDateString('pt-BR')].filter(Boolean).join('\n')
   try {
     if (navigator.share) await navigator.share({ text })
@@ -165,8 +171,18 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
         <input v-model="modalityInput" required maxlength="500" placeholder="Musculação, funcional, natação" />
       </label>
       <label>Contato para informações
-        <input v-model.trim="draft.contact" required maxlength="200" placeholder="WhatsApp, telefone ou e-mail" />
+        <input v-model.trim="draft.contact" maxlength="200" placeholder="Telefone ou outras informações de contato" />
       </label>
+      <label>WhatsApp da vaga
+        <input v-model.trim="draft.whatsapp" type="tel" maxlength="30" placeholder="(21) 99999-9999" />
+      </label>
+      <label>E-mail da vaga (opcional)
+        <input v-model.trim="draft.email" type="email" maxlength="254" placeholder="contato@academia.com.br" />
+      </label>
+      <label class="choice"><input v-model="draft.substituteTeacher" type="checkbox" /> Professor substituto</label>
+      <fieldset><legend>Requisitos da vaga</legend>
+        <label v-for="requirement in requirementOptions" :key="requirement" class="choice"><input v-model="draft.requirements" type="checkbox" :value="requirement" />{{ requirement }}</label>
+      </fieldset>
       <label>Gênero da vaga
         <select v-model="draft.gender" required>
           <option value="any">Indiferente</option>
@@ -226,9 +242,15 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
           <p>Benefícios: {{ v.benefits.join(', ') || 'Não informado' }}</p>
           <p v-if="v.description">{{ v.description }}</p>
         </template>
-        <p>Contato: {{ v.contact }}</p>
+        <p v-if="v.substituteTeacher">Professor substituto</p>
+        <p>Requisitos: {{ v.requirements?.join(', ') || 'Não informado' }}</p>
+        <p v-if="v.contact">Contato: {{ v.contact }}</p>
+        <p v-if="v.whatsapp">WhatsApp: {{ v.whatsapp }}</p>
+        <p v-if="v.email">E-mail: {{ v.email }}</p>
         <strong>{{ remaining(v) }}</strong>
-        <a v-if="active(v) && contactLink(v.contact)" class="secondary-button" :href="contactLink(v.contact)" target="_blank" rel="noopener noreferrer">Entrar em contato</a>
+        <a v-if="active(v) && whatsappLink(v.whatsapp || v.contact)" class="secondary-button" :href="whatsappLink(v.whatsapp || v.contact)" target="_blank" rel="noopener noreferrer">Tenho interesse — WhatsApp</a>
+        <a v-if="active(v) && v.email" class="secondary-button" :href="'mailto:' + v.email">Enviar e-mail</a>
+        <a v-else-if="active(v) && contactLink(v.contact).startsWith('mailto:')" class="secondary-button" :href="contactLink(v.contact)">Enviar e-mail</a>
         <button v-if="active(v)" class="secondary-button" type="button" @click="share(v)">Compartilhar</button>
         <template v-if="v.mine">
           <button v-if="active(v)" class="secondary-button" type="button" :disabled="busy" @click="edit(v)">Editar</button>
