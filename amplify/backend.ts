@@ -39,6 +39,22 @@ const trainers = new dynamodb.Table(requestStack, 'FitpesoProfessionals', {
   billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
   removalPolicy: RemovalPolicy.RETAIN,
 })
+const workOpportunities = new dynamodb.Table(requestStack, 'FitpesoWorkOpportunities', {
+  partitionKey: { name: 'opportunityId', type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  removalPolicy: RemovalPolicy.RETAIN,
+})
+workOpportunities.addGlobalSecondaryIndex({
+  indexName: 'OpportunitiesByStatus',
+  partitionKey: { name: 'status', type: dynamodb.AttributeType.STRING },
+  sortKey: { name: 'expiresAt', type: dynamodb.AttributeType.NUMBER },
+})
+workOpportunities.addGlobalSecondaryIndex({
+  indexName: 'OpportunitiesByOwner',
+  partitionKey: { name: 'personalId', type: dynamodb.AttributeType.STRING },
+  sortKey: { name: 'createdAt', type: dynamodb.AttributeType.STRING },
+})
+backend.imcSubmit.addEnvironment('WORK_OPPORTUNITIES_TABLE', workOpportunities.tableName)
 const cities = new dynamodb.Table(requestStack, 'FitpesoCities', {
   partitionKey: { name: 'cityId', type: dynamodb.AttributeType.STRING },
   billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
@@ -303,6 +319,16 @@ lambdaRole.addManagedPolicy(identityDataPolicy)
 lambdaRole.addManagedPolicy(profileDataPolicy)
 lambdaRole.addManagedPolicy(bannerDataPolicy)
 lambdaRole.addManagedPolicy(accountReviewPolicy)
+const workOpportunityPolicy = new iam.ManagedPolicy(lambdaPolicyStack, 'FitpesoWorkOpportunityAccess')
+lambdaRole.addManagedPolicy(workOpportunityPolicy)
+workOpportunityPolicy.addStatements(new iam.PolicyStatement({
+  actions: ['dynamodb:GetItem', 'dynamodb:BatchGetItem', 'dynamodb:PutItem'],
+  resources: [workOpportunities.tableArn],
+}))
+workOpportunityPolicy.addStatements(new iam.PolicyStatement({
+  actions: ['dynamodb:Query'],
+  resources: [`${workOpportunities.tableArn}/index/OpportunitiesByStatus`, `${workOpportunities.tableArn}/index/OpportunitiesByOwner`],
+}))
 
 trainerBanners.grantReadWrite(bannerDataPolicy)
 profilePhotos.grantReadWrite(bannerDataPolicy)
@@ -418,6 +444,13 @@ adminTrainerResource.addResource('qualification').addMethod('PUT', lambdaIntegra
 adminTrainerResource.addResource('whatsapp-verification').addMethod('PUT', lambdaIntegration())
 const personalResource = apiResource.addResource('personal')
 personalResource.addResource('listar').addMethod('GET', lambdaIntegration())
+const workOpportunitiesResource = apiResource.addResource('work-opportunities')
+workOpportunitiesResource.addMethod('GET', lambdaIntegration())
+workOpportunitiesResource.addMethod('POST', lambdaIntegration())
+const workOpportunityItem = workOpportunitiesResource.addResource('{opportunityId}')
+workOpportunityItem.addMethod('PUT', lambdaIntegration())
+workOpportunityItem.addMethod('DELETE', lambdaIntegration())
+workOpportunityItem.addResource('republish').addMethod('POST', lambdaIntegration())
 const trainersResource = apiResource.addResource('trainers')
 trainersResource.addResource('register').addMethod('POST', lambdaIntegration())
 trainersResource.addResource('verification-status').addMethod('POST', lambdaIntegration())

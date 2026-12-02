@@ -140,6 +140,8 @@ onBeforeUnmount(() => {
             >
               Solicitações
             </button>
+            <button v-if="trainerSignedInId && activeRole === 'PERSONAL'" type="button" @click="$router.push('/oportunidades')">Oportunidades</button>
+            <button v-if="trainerSignedInId && activeRole === 'PERSONAL'" type="button" @click="$router.push('/oportunidades/divulgar')">Divulgar oportunidade</button>
             <button v-if="trainerSignedInId || customerSignedInName" type="button" @click="openMyProfile()">Meu cadastro</button>
             <button type="button" @click="openPersonProfiles()">Meus perfis / Adicionar perfil</button>
             <button v-if="selectableProfiles.length > 1" type="button" @click="openProfileChooser()">

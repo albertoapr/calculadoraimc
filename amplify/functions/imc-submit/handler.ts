@@ -1,3 +1,4 @@
+import { handleWorkOpportunities } from './work-opportunities'
 import { newTrainerSignupToken, trainerSignupTokenHash, matchesTrainerSignupToken } from './trainer-signup-proof'
 import { trainerCityChanges } from './trainer-cities'
 import { validTrainerSlug, trainerSlugCandidate } from './trainer-slug'
@@ -4294,6 +4295,18 @@ async function handleCities(event: Parameters<APIGatewayProxyHandler>[0], admini
 
 export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: corsHeaders, body: '' }
+  if (event.resource === '/api/work-opportunities' || event.resource === '/api/work-opportunities/{opportunityId}' || event.resource === '/api/work-opportunities/{opportunityId}/republish') {
+    const auth = await getTrainerSession(event)
+    if ('error' in auth && auth.error) return auth.error
+    if (!auth.profile) return response(401, { error: 'Entre como personal para continuar.' })
+    try {
+      const result = await handleWorkOpportunities(event, auth.profile.trainerId, parseBody(event))
+      return response(result.status, result.body)
+    } catch (error) {
+      console.error('[work-opportunities]', { errorClass: error instanceof Error ? error.name : typeof error })
+      return response(503, { error: 'Não foi possível acessar as oportunidades. Tente novamente.' })
+    }
+  }
   if (event.resource === '/api/cities/requests' || event.resource === '/api/admin/city-requests' || event.resource === '/api/admin/city-requests/{requestId}') {
     try {
       if (event.resource === '/api/cities/requests' && event.httpMethod === 'POST') {

@@ -153,7 +153,11 @@ watch(viewMode, (mode) => {
                 ? 'Minhas solicitações'
                 : viewMode === 'trainer-requests'
                   ? 'Solicitações recebidas'
-                  : viewMode === 'my-profile'
+                  : viewMode === 'work-opportunities'
+                    ? 'Oportunidades de trabalho'
+                    : viewMode === 'publish-opportunity'
+                      ? 'Divulgar oportunidade'
+                      : viewMode === 'my-profile'
                     ? 'Meu cadastro'
                     : result
                       ? 'Resultado da avaliação'

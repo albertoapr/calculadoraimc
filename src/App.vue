@@ -24,6 +24,8 @@ import AssessmentResultView from './views/assessment/AssessmentResultView.vue'
 import ServiceRequestView from './views/atendimento/ServiceRequestView.vue'
 import AppFooter from './views/layout/AppFooter.vue'
 import HomeView from './views/home/HomeView.vue'
+import TrainerHomeView from './views/account/TrainerHomeView.vue'
+import WorkOpportunitiesView from './views/account/WorkOpportunitiesView.vue'
 import PersonalProfileView from './views/home/PersonalProfileView.vue'
 import AboutView from './views/home/AboutView.vue'
 import RequestActionDialog from './views/atendimento/RequestActionDialog.vue'
@@ -66,6 +68,8 @@ const {
   profileChooserOpen,
   customerSignedInName,
   customerIsAdmin,
+  trainerSignedInId,
+  activeRole,
   form,
   result,
   status,
@@ -116,7 +120,13 @@ const {
           viewMode !== 'home'
         "
       />
-      <HomeView v-if="viewMode === 'home' && !result && isRootHome" />
+      <TrainerHomeView v-if="viewMode === 'home' && !result && isRootHome && trainerSignedInId && activeRole === 'PERSONAL'" />
+      <HomeView v-else-if="viewMode === 'home' && !result && isRootHome" />
+      <WorkOpportunitiesView
+        v-if="trainerSignedInId && activeRole === 'PERSONAL' && (viewMode === 'work-opportunities' || viewMode === 'publish-opportunity')"
+        :key="trainerSignedInId"
+        :publish="viewMode === 'publish-opportunity'"
+      />
 
       <MyProfileView v-if="viewMode === 'my-profile'" />
       <PersonProfilesView v-if="viewMode === 'person-profiles'" />
