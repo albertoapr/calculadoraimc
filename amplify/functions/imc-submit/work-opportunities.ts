@@ -17,7 +17,7 @@ type Opportunity = OpportunityFields & {
 const result = (status: number, body: Record<string, unknown>) => ({ status, body })
 const fail = (status: number, error: string) => result(status, { error })
 function fromItem(item: Item): Opportunity {
-  return { ...JSON.parse(item.details.S!), opportunityId: item.opportunityId.S!,
+  return { gender: 'any', ...JSON.parse(item.details.S!), opportunityId: item.opportunityId.S!,
     personalId: item.personalId.S!, status: item.status.S!, createdAt: item.createdAt.S!,
     updatedAt: item.updatedAt.S!, expiresAt: Number(item.expiresAt.N) }
 }
@@ -86,7 +86,7 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
   }
   if (!id && event.httpMethod === 'POST') {
     const fields = await validatedFields(data)
-    if (!fields) return fail(400, 'Confira os campos obrigatórios, cidade, horários e valor da hora-aula.')
+    if (!fields) return fail(400, 'Confira os campos obrigatórios, cidade, horários e o valor da hora-aula, se informado.')
     const value: Opportunity = { ...fields, opportunityId: randomUUID(), personalId: owner,
       status: 'ACTIVE', createdAt: stamp, updatedAt: stamp, expiresAt: now + opportunityLifetimeSeconds }
     await db.send(new PutItemCommand({ TableName: table, Item: toItem(value), ConditionExpression: 'attribute_not_exists(opportunityId)' }))

@@ -3,6 +3,7 @@ export const weekDays = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sáb
 export const vacancyTypes = ['Professor', 'Estagiário']
 export type OpportunityFields = {
   publicationType: 'full' | 'contact'
+  gender: 'male' | 'female' | 'any'
   companyName: string
   modalities: string[]
   contact: string
@@ -35,8 +36,10 @@ export function parseOpportunity(data: Record<string, unknown> | null): Opportun
   const contact = str('contact', 200)
   const modalities = list('modalities')
   if (!companyName || !contact || !modalities?.length) return null
+  const gender = data.gender ?? 'any'
+  if (gender !== 'male' && gender !== 'female' && gender !== 'any') return null
   const base: OpportunityFields = {
-    publicationType: data.publicationType, companyName, modalities, contact,
+    publicationType: data.publicationType, gender, companyName, modalities, contact,
     cityId: '', city: '', neighborhood: '', vacancyTypes: [], weekDays: [], startTime: '',
     endTime: '', hourlyRateCents: null, benefits: [], description: '',
   }
@@ -48,12 +51,12 @@ export function parseOpportunity(data: Record<string, unknown> | null): Opportun
   const benefits = list('benefits')
   const startTime = str('startTime', 5)
   const endTime = str('endTime', 5)
-  const rate = data.hourlyRateCents
+  const rate = data.hourlyRateCents ?? null
   const timePattern = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/
   if (!cityId || !neighborhood || !types?.length || types.some(v => !vacancyTypes.includes(v)) ||
       !days?.length || days.some(v => !weekDays.includes(v)) || !benefits ||
       !timePattern.test(startTime) || !timePattern.test(endTime) || startTime === endTime ||
-      typeof rate !== 'number' || !Number.isSafeInteger(rate) || rate <= 0 || rate > 100000000) return null
+      (rate !== null && (typeof rate !== 'number' || !Number.isSafeInteger(rate) || rate <= 0 || rate > 100000000))) return null
   return { ...base, cityId, neighborhood, vacancyTypes: types, weekDays: days, startTime, endTime,
     hourlyRateCents: rate, benefits, description: str('description', 1000) }
 }

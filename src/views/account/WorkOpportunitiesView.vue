@@ -10,7 +10,7 @@ const days = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domi
 const types = ['Professor', 'Estagiário']
 const benefitOptions = ['Carteira assinada', 'Vale-transporte', 'Vale-alimentação', 'Vale-refeição', 'Plano de saúde']
 const empty = (): OpportunityDraft => ({
-  publicationType: 'full', companyName: '', modalities: [], contact: '', cityId: '',
+  publicationType: 'full', gender: 'any', companyName: '', modalities: [], contact: '', cityId: '',
   neighborhood: '', vacancyTypes: [], weekDays: [], startTime: '', endTime: '',
   hourlyRateCents: null, benefits: [], description: '',
 })
@@ -18,7 +18,7 @@ const draft = ref(empty())
 const editingId = ref('')
 const modalityInput = ref('')
 const otherBenefits = ref('')
-const rate = ref<number | null>(null)
+const rate = ref<number | string | null>(null)
 const cities = ref<City[]>([])
 const entries = ref<WorkOpportunity[]>([])
 const mine = ref(false)
@@ -39,6 +39,7 @@ const filtered = computed(() => entries.value.filter(v => (mine.value || active(
   (!filterType.value || v.vacancyTypes.includes(filterType.value)) &&
   (!filterModality.value || v.modalities.some(m => normalize(m).includes(normalize(filterModality.value.trim()))))))
 const money = (cents: number | null) => cents === null ? '' : (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const genderLabel = (gender: OpportunityDraft['gender']) => gender === 'male' ? 'Homem' : gender === 'female' ? 'Mulher' : 'Indiferente'
 const remaining = (v: WorkOpportunity) => v.status === 'CLOSED' ? 'Encerrada' : !active(v) ? 'Expirada' :
   'Expira em ' + Math.ceil((v.expiresAt - now.value) / 86400) + ' dia(s)'
 function reset() {
@@ -85,7 +86,7 @@ async function save() {
   try {
     const body = { ...draft.value, modalities: split(modalityInput.value),
       benefits: [...new Set([...draft.value.benefits, ...split(otherBenefits.value)])],
-      hourlyRateCents: rate.value === null ? null : Math.round(Number(rate.value) * 100) }
+      hourlyRateCents: rate.value === null || rate.value === '' ? null : Math.round(Number(rate.value) * 100) }
     if (!body.modalities.length) throw new Error('Informe pelo menos uma modalidade.')
     if (body.publicationType === 'full' && (!body.vacancyTypes.length || !body.weekDays.length)) throw new Error('Selecione o tipo de vaga e os dias da semana.')
     await saveWorkOpportunity(body, editingId.value || undefined)
@@ -123,7 +124,7 @@ function contactLink(contact: string) {
   return ''
 }
 async function share(v: WorkOpportunity) {
-  const text = [v.companyName, v.city, v.neighborhood, v.vacancyTypes.join(' / '), v.modalities.join(', '),
+  const text = [v.companyName, v.city, v.neighborhood, v.vacancyTypes.join(' / '), 'Gênero: ' + genderLabel(v.gender), v.modalities.join(', '),
     v.weekDays.join(', '), v.startTime && v.endTime ? v.startTime + '–' + v.endTime : '',
     money(v.hourlyRateCents), v.benefits.join(', '), v.description, 'Contato: ' + v.contact,
     'Oportunidade FitPeso — válida até ' + new Date(v.expiresAt * 1000).toLocaleDateString('pt-BR')].filter(Boolean).join('\n')
@@ -166,6 +167,13 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
       <label>Contato para informações
         <input v-model.trim="draft.contact" required maxlength="200" placeholder="WhatsApp, telefone ou e-mail" />
       </label>
+      <label>Gênero da vaga
+        <select v-model="draft.gender" required>
+          <option value="any">Indiferente</option>
+          <option value="male">Homem</option>
+          <option value="female">Mulher</option>
+        </select>
+      </label>
       <template v-if="draft.publicationType === 'full'">
         <label>Cidade
           <select v-model="draft.cityId" required>
@@ -182,7 +190,7 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
         </fieldset>
         <label>Horário inicial <input v-model="draft.startTime" type="time" required /></label>
         <label>Horário final <input v-model="draft.endTime" type="time" required /></label>
-        <label>Valor da hora-aula (R$) <input v-model.number="rate" type="number" min="0.01" max="1000000" step="0.01" required /></label>
+        <label>Valor da hora-aula (R$) — opcional <input v-model.number="rate" type="number" min="0.01" max="1000000" step="0.01" /></label>
         <fieldset><legend>Benefícios</legend>
           <label v-for="benefit in benefitOptions" :key="benefit" class="choice"><input v-model="draft.benefits" type="checkbox" :value="benefit" />{{ benefit }}</label>
           <label>Outros (separe por vírgulas) <input v-model="otherBenefits" maxlength="500" /></label>
@@ -209,11 +217,12 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
         <h2>{{ v.companyName }}</h2>
         <p v-if="v.city">{{ v.city }} — {{ v.neighborhood }}</p>
         <p>{{ v.publicationType === 'contact' ? 'Compartilhamento de contato' : v.vacancyTypes.join(' / ') }}</p>
+        <p>Gênero: {{ genderLabel(v.gender) }}</p>
         <p>Modalidades: {{ v.modalities.join(', ') }}</p>
         <template v-if="v.publicationType === 'full'">
           <p>Dias: {{ v.weekDays.join(', ') }}</p>
           <p>Horário: {{ v.startTime }} às {{ v.endTime }}</p>
-          <p>Hora-aula: {{ money(v.hourlyRateCents) }}</p>
+          <p>Hora-aula: {{ money(v.hourlyRateCents) || 'Não informado' }}</p>
           <p>Benefícios: {{ v.benefits.join(', ') || 'Não informado' }}</p>
           <p v-if="v.description">{{ v.description }}</p>
         </template>

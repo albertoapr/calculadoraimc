@@ -2,6 +2,7 @@ import { apiError, requestApi } from './http/apiClient'
 
 export type OpportunityDraft = {
   publicationType: 'full' | 'contact'
+  gender: 'male' | 'female' | 'any'
   companyName: string
   modalities: string[]
   contact: string

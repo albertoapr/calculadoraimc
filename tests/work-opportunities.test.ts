@@ -4,6 +4,7 @@ import { opportunityIsActive, opportunityLifetimeSeconds, parseOpportunity } fro
 
 const full = {
   publicationType: 'full',
+  gender: 'any',
   companyName: 'Academia teste',
   modalities: ['Musculação', 'Funcional'],
   contact: 'contato@example.test',
@@ -41,4 +42,14 @@ test('expiração ocorre exatamente após sete dias e encerramento é imediato',
   assert.equal(opportunityIsActive('ACTIVE', 604800, 604799), true)
   assert.equal(opportunityIsActive('ACTIVE', 604800, 604800), false)
   assert.equal(opportunityIsActive('CLOSED', 604800, 1), false)
+})
+
+test('aceita hora-aula ausente ou nula e valida gênero', () => {
+  assert.equal(parseOpportunity({ ...full, hourlyRateCents: null })?.hourlyRateCents, null)
+  assert.equal(parseOpportunity({ ...full, hourlyRateCents: undefined })?.hourlyRateCents, null)
+  for (const gender of ['male', 'female', 'any']) {
+    assert.equal(parseOpportunity({ ...full, gender })?.gender, gender)
+  }
+  assert.equal(parseOpportunity({ ...full, gender: 'invalid' }), null)
+  assert.equal(parseOpportunity({ ...full, gender: undefined })?.gender, 'any')
 })
