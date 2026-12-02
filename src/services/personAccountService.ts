@@ -1,6 +1,6 @@
 import { apiError, requestApi } from './http/apiClient'
 import type { IdentityProfile } from '../types/domain'
-export type PersonAccount = { pessoaId: string; name: string; whatsapp: string; email: string; photo: string }
+export type PersonAccount = { pessoaId: string; name: string; whatsapp: string; email: string; photo: string; legalAccepted?: boolean }
 export type PersonSession = { authenticated: true; person: PersonAccount; profiles: IdentityProfile[] }
 
 export async function finishPersonSignup(payload: { code: string; sessionToken: string; name: string; email: string; googleCredential?: string }, signal?: AbortSignal) {
@@ -37,4 +37,9 @@ export async function preparePersonTrainer(token: string) {
 export async function attachPersonPhone(token: string, payload: { code: string; sessionToken: string; name: string }, signal?: AbortSignal) {
   const response = await requestApi<{ verified?: boolean; error?: string }>('/api/auth/person-attach-phone', { method: 'POST', token, body: payload, signal })
   if (!response.ok || !response.body.verified) throw apiError(response, 'Não foi possível vincular seu WhatsApp.')
+}
+
+export async function acceptPersonLegal(token: string, acceptance: { termsVersion: string; privacyVersion: string; acceptTerms: boolean; acknowledgePrivacy: boolean }) {
+  const response = await requestApi<{ accepted?: boolean; error?: string }>('/api/auth/person-accept-legal', { method: 'POST', token, body: acceptance })
+  if (!response.ok || !response.body.accepted) throw apiError(response, 'Não foi possível registrar o aceite.')
 }

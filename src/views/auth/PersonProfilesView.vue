@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { LEGAL_VERSIONS, LEGAL_DOCUMENTS } from '../../../shared/legal-versions'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
-const { personAccount, personPhone, personProfilesBusy, personProfilesError, profileSwitchBusy, profileSwitchError, selectableProfiles, activeRole, activatePersonProfile, selectIdentityProfile, openPersonProfiles, goHome } = useFitpesoContext()
+const { personAccount, personPhone, personProfilesBusy, personProfilesError, profileSwitchBusy, profileSwitchError, selectableProfiles, activeRole, activatePersonProfile, selectIdentityProfile, openPersonProfiles, goHome, acceptCurrentPersonLegal } = useFitpesoContext()
+const acceptTerms = ref(false)
+const acknowledgePrivacy = ref(false)
+watch(() => personAccount.value?.pessoaId, () => { acceptTerms.value = false; acknowledgePrivacy.value = false })
+async function acceptLegal() {
+  if (!acceptTerms.value || !acknowledgePrivacy.value) return
+  await acceptCurrentPersonLegal({ termsVersion: LEGAL_VERSIONS.terms, privacyVersion: LEGAL_VERSIONS.privacy, acceptTerms: acceptTerms.value, acknowledgePrivacy: acknowledgePrivacy.value })
+}
 const choosingLoginProfile = computed(() => !activeRole.value && selectableProfiles.value.length > 0)
 const { role: phoneRole, phone, name, link, verified, busy, error, cancel, start, poll, finish } = personPhone
 </script>
@@ -18,7 +26,14 @@ const { role: phoneRole, phone, name, link, verified, busy, error, cancel, start
         <img v-if="personAccount.photo" :src="personAccount.photo" alt="" width="48" height="48" referrerpolicy="no-referrer" />
         <div><strong>{{ personAccount.name || personAccount.email }}</strong><p v-if="personAccount.whatsapp">{{ personAccount.whatsapp }} · Confirmado</p><small v-if="personAccount.email && personAccount.name">{{ personAccount.email }}</small></div>
       </div>
-      <section v-if="phoneRole" class="phone-activation" aria-labelledby="phone-activation-title">
+      <form v-if="!personAccount.legalAccepted" class="phone-activation" @submit.prevent="acceptLegal">
+        <h2>Termos de uso e privacidade</h2>
+        <p>Leia os documentos para concluir seu cadastro ou gerenciar seus perfis. O aceite fica associado à sua conta.</p>
+        <label><input v-model="acceptTerms" type="checkbox" required /> Li e aceito os <a :href="LEGAL_DOCUMENTS.terms" target="_blank" rel="noopener noreferrer">Termos de uso</a>.</label>
+        <label><input v-model="acknowledgePrivacy" type="checkbox" required /> Li e estou ciente da <a :href="LEGAL_DOCUMENTS.privacy" target="_blank" rel="noopener noreferrer">Política de privacidade</a>.</label>
+        <button type="submit" class="primary-button" :disabled="personProfilesBusy || !acceptTerms || !acknowledgePrivacy">Aceitar e continuar</button>
+      </form>
+      <section v-else-if="phoneRole" class="phone-activation" aria-labelledby="phone-activation-title">
         <h2 id="phone-activation-title">Ativar perfil de {{ phoneRole === 'CLIENTE' ? 'cliente' : 'personal' }}</h2>
         <p>Para adicionar este perfil, confirme seu WhatsApp.</p>
         <form v-if="!link && !verified" class="form" @submit.prevent="start">

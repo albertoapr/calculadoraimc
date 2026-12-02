@@ -3,6 +3,7 @@ import {
   registerAdminTrainer,
   listAdminTrainers,
   updateAdminTrainer,
+  reviewTrainerQualification,
 } from '../services/adminTrainersService'
 import type { AdminTrainer } from '../types/domain'
 import { listAcademies, type Academy } from '../services/academiesService'
@@ -44,6 +45,7 @@ export function useAdminTrainers(options: {
   const adminTrainersLoading = ref(false)
   const adminTrainerBusy = ref(false)
   const adminTrainerForm = reactive(emptyTrainerForm())
+  const selectedAdminTrainer = computed(() => adminTrainers.value.find(t => t.trainerId === selectedAdminTrainerId.value))
 
   const availableAcademiesForTrainer = computed(() =>
     adminAcademies.value.filter(
@@ -269,6 +271,25 @@ export function useAdminTrainers(options: {
     }
   }
 
+  async function reviewSelectedTrainer(decision: 'APPROVED' | 'REJECTED' | 'PENDING_REVIEW') {
+    const trainer = selectedAdminTrainer.value
+    if (!options.isAdmin.value || adminTrainerBusy.value || !trainer) return
+    const token = options.getToken()
+    if (!token) return
+    if (adminTrainerForm.cref.trim().toUpperCase() !== trainer.cref.trim().toUpperCase()) {
+      adminTrainersStatus.value = 'Salve o CREF antes de registrar a análise.'
+      return
+    }
+    if (decision === 'APPROVED' && !window.confirm('Você verificou a identidade do profissional e a situação regular do CREF no conselho competente?')) return
+    adminTrainerBusy.value = true
+    try {
+      await reviewTrainerQualification(token, trainer.trainerId, trainer.cref, decision)
+      await loadAdminTrainers()
+      adminTrainersStatus.value = 'Análise do CREF registrada.'
+    } catch (error) { adminTrainersStatus.value = error instanceof Error ? error.message : 'Não foi possível registrar a análise.' }
+    finally { adminTrainerBusy.value = false }
+  }
+
   async function deactivateAdminTrainer() {
     if (
       !options.isAdmin.value ||
@@ -313,6 +334,8 @@ export function useAdminTrainers(options: {
     adminTrainerSearch,
     adminTrainerActivityFilter,
     selectedAdminTrainerId,
+    selectedAdminTrainer,
+    reviewSelectedTrainer,
     adminTrainerFormVisible,
     adminTrainersStatus,
     adminTrainersLoading,

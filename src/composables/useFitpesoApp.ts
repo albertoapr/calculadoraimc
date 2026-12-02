@@ -7,7 +7,7 @@ import { usePersonPhone } from './usePersonPhone'
 import { useAuthentication } from './useAuthentication'
 import { loadCustomerProfile, loadTrainerSession, switchProfileSession } from '../services/authenticationService'
 import { ApiError } from '../services/http/apiClient'
-import { loadPersonAccount, loginPersonGoogle, personFromProfile, addPersonCustomer, preparePersonTrainer, type PersonAccount } from '../services/personAccountService'
+import { loadPersonAccount, loginPersonGoogle, personFromProfile, addPersonCustomer, preparePersonTrainer, acceptPersonLegal, type PersonAccount } from '../services/personAccountService'
 import { useAccountProfile } from './useAccountProfile'
 import { useCustomerRequests } from './useCustomerRequests'
 import { useAdminTrainers } from './useAdminTrainers'
@@ -475,6 +475,9 @@ export function useFitpesoApp() {
     linkedAccount,
     trainerStatus,
     betaTrainerSignupToken,
+    trainerLegalInherited,
+    trainerAcceptTerms,
+    trainerAcknowledgePrivacy,
     betaAcademyHint,
     startBetaTrainerSignupFromLink,
     trainerVerificationLink,
@@ -546,6 +549,8 @@ export function useFitpesoApp() {
     openAdminTrainers,
     saveAdminTrainerEdit,
     deactivateAdminTrainer,
+    selectedAdminTrainer,
+    reviewSelectedTrainer,
   } = useAdminTrainers({
     isAdmin: actingAsAdmin,
     getToken: () =>
@@ -582,6 +587,10 @@ export function useFitpesoApp() {
     editingProfileLoading,
     editingProfileSaving,
     editingProfileReady,
+    trainerCompletion,
+    trainerQualificationStatus,
+    savedTrainerSlug,
+    recordSavedTrainerMedia,
     saveTrainerSection,
     openMyProfile,
     saveMyProfile,
@@ -675,6 +684,16 @@ export function useFitpesoApp() {
     },
     onDraftSubmitted: () => trainingDraft.clearDraft(),
   })
+  async function startTrainingRequestForPublicTrainer() {
+    const trainer = publicTrainer.value
+    if (!trainer?.canBeHired) throw new Error('Este profissional não está habilitado para contratação.')
+    await loadPublicCities()
+    if (publicTrainer.value?.trainerId !== trainer.trainerId) return
+    const cities = (trainer.cities ?? []).map(homeController.matchSupportedRequestCity).filter(Boolean)
+    const city = cities.includes(homeCity.value) ? homeCity.value : cities[0]
+    if (!city) throw new Error('Não foi possível localizar uma cidade de atendimento disponível para este personal.')
+    await openRequestForm({ trainerId: trainer.trainerId, city })
+  }
   const contactAge = computed(() => {
     if (!showRequestForm.value || form.age === '') return undefined
     const age = Number(String(form.age))
@@ -1332,7 +1351,7 @@ export function useFitpesoApp() {
   // Login and profile management are distinct: only a new account needs to add a role.
   async function continuePersonLogin() {
     const profiles = selectableProfiles.value
-    if (profiles.length === 1) {
+    if (personAccount.value?.legalAccepted && profiles.length === 1) {
       await selectIdentityProfile(profiles[0].tipo)
       if (!profileSwitchError.value && activeRole.value) return
     }
@@ -1376,8 +1395,23 @@ export function useFitpesoApp() {
     } catch (error) { personProfilesError.value = error instanceof Error ? error.message : 'Não foi possível carregar seus perfis.' }
     finally { personProfilesBusy.value = false }
   }
+  async function acceptCurrentPersonLegal(acceptance: Parameters<typeof acceptPersonLegal>[1]) {
+    if (!personSessionToken || !personAccount.value || personProfilesBusy.value) return
+    const token = personSessionToken
+    personProfilesBusy.value = true
+    personProfilesError.value = ''
+    try {
+      await acceptPersonLegal(token, acceptance)
+      if (personSessionToken !== token) return
+      await refreshPersonAccount()
+      if (!personAccount.value?.legalAccepted) throw new Error('Não foi possível confirmar o aceite. Tente novamente.')
+    } catch (error) { personProfilesError.value = error instanceof Error ? error.message : 'Não foi possível registrar o aceite.' }
+    finally { personProfilesBusy.value = false }
+  }
+
   async function activatePersonProfile(role: 'CLIENTE' | 'PERSONAL') {
     if (personProfilesBusy.value || !personSessionToken || !personAccount.value) return
+    if (!personAccount.value.legalAccepted) { personProfilesError.value = 'Aceite os termos antes de continuar.'; return }
     if (!selectableProfiles.value.some(p => p.tipo === role) &&
         (!personAccount.value.whatsapp || !personAccount.value.name.trim())) {
       personProfilesError.value = ''
@@ -1418,11 +1452,16 @@ export function useFitpesoApp() {
   }
 
   watch(
-    [() => router.currentRoute.value.path, publicTrainerAcademyDetails, publicTrainerCity, academyRouteError],
-    ([path, details, city, routeError]) => {
+    [() => router.currentRoute.value.path, publicTrainerAcademyDetails, publicTrainerCity, academyRouteError, publicTrainer, trainerProfileFailed],
+    ([path, details, city, routeError, trainer, trainerFailed]) => {
+      if (path.startsWith('/personal/') || path.startsWith('/p/')) {
+        const currentTrainer = trainer && (trainerSlugFromPath.value === trainer.slug || trainerIdFromPath.value === trainer.trainerId) ? trainer : undefined
+        updatePageSeo('trainer', { trainer: currentTrainer, notFound: trainerFailed })
+        return
+      }
       const directory = path === '/profissionais' || Boolean(parseAcademyPath(path))
       updatePageSeo(
-        path === '/' || path.startsWith('/personal/') || path.startsWith('/p/')
+        path === '/'
           ? 'home'
           : directory
             ? 'directory'
@@ -1501,6 +1540,7 @@ export function useFitpesoApp() {
     personProfilesError,
     openPersonProfiles,
     activatePersonProfile,
+    acceptCurrentPersonLegal,
     setGoogleButtonContainer,
     navigationPending,
     navigateTo,
@@ -1564,6 +1604,7 @@ export function useFitpesoApp() {
     status,
     goHome,
     openRequestForm,
+    startTrainingRequestForPublicTrainer,
     returnToDraftSummary,
     openSentRequests,
     openCustomerRequests,
@@ -1591,6 +1632,8 @@ export function useFitpesoApp() {
     cancelAdminTrainerEdit,
     saveAdminTrainerEdit,
     deactivateAdminTrainer,
+    selectedAdminTrainer,
+    reviewSelectedTrainer,
     openTrainersForRequest,
     customerRequestsStatus,
     changeRequestVisibility,
@@ -1612,6 +1655,10 @@ export function useFitpesoApp() {
     editingProfileLoading,
     editingProfileSaving,
     editingProfileReady,
+    trainerCompletion,
+    trainerQualificationStatus,
+    savedTrainerSlug,
+    recordSavedTrainerMedia,
     saveTrainerSection,
     saveMyProfile,
     trainerRequest,
@@ -1710,6 +1757,9 @@ export function useFitpesoApp() {
     trainerForm,
     linkedAccount,
     betaTrainerSignupToken,
+    trainerLegalInherited,
+    trainerAcceptTerms,
+    trainerAcknowledgePrivacy,
     betaAcademyHint,
     trainerStatus,
     trainerVerificationLink,

@@ -2,13 +2,16 @@ import { handleWorkOpportunities } from './work-opportunities'
 import { newTrainerSignupToken, trainerSignupTokenHash, matchesTrainerSignupToken } from './trainer-signup-proof'
 import { trainerCityChanges } from './trainer-cities'
 import { validTrainerSlug, trainerSlugCandidate } from './trainer-slug'
+import { LEGAL_VERSIONS, isCurrentLegalAcceptance, legalAcceptanceFields } from './legal-acceptance'
+import { renderTrainerShare, publicSiteOrigin, sharePageHeaders } from './trainer-share'
+import { canHireTrainer, trainerQualification, hiringCondition, validQualificationCref } from './trainer-qualification'
 import { loadPersonFields, seedPersonFields, setVerifiedGooglePersonPhoto, savePersonFields, savePersonPhoto, personPhotoReference } from './person-profile'
 import { hasAdminRole, listAdminCustomers, promoteAdminCustomer, updateAdminCustomer } from './admin-customers'
 import { startGooglePhoneVerification, googlePhoneVerificationStatus, verifyGooglePhoneFromBeta } from './google-phone-verification'
 import { getActiveCityKeys, getCities, getCityKeys, writeCity } from './cities'
 import { requestCity, listCityRequests, reviewCityRequest } from './city-requests'
 import { listAcademies, getAcademy, createAcademy, updateAcademy, deactivateAcademy, parseSignupAcademies, planSignupAcademies } from './academies'
-import { completePersonSignup, readPersonSession, personSessionResponse, loginPersonGoogle, addPersonCustomer, preparePersonTrainer, issuePersonFromProfile, attachPersonPhone } from './person-onboarding'
+import { completePersonSignup, readPersonSession, personSessionResponse, loginPersonGoogle, addPersonCustomer, preparePersonTrainer, issuePersonFromProfile, attachPersonPhone, acceptPersonLegal } from './person-onboarding'
 import { startPhoneSignup, phoneSignupStatus, verifyPhoneSignupFromBeta, verifyProgressivePhone, completePhoneSignup } from './progressive-phone'
 import { beginEmailLogin, emailLoginStatus, verifyEmailLogin } from './email-login'
 import { createWhatsAppMagicLink, type WhatsAppLinkRole } from './whatsapp-login-link'
@@ -132,7 +135,7 @@ async function getTrainerEmailsForCity(city: string) {
     ExpressionAttributeValues: { ':city': { S: city } },
   }))
   const matchingEmails = (result.Items ?? [])
-    .filter(item => item.active?.BOOL === true)
+    .filter(canHireTrainer)
     .map(item => typeof item.email?.S === 'string' ? item.email.S.trim().toLowerCase() : '')
     .filter(email => email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
 
@@ -174,12 +177,14 @@ async function getPublicTrainerById(trainerId: string) {
     TableName: tableName, Key: { city: { S: city }, trainerId: { S: trainerId } },
   }))
   const profile = full.Item
-  if (!profile || profile.active?.BOOL !== true) return null
+  if (!profile || profile.active?.BOOL !== true || profile.whatsappVerified?.BOOL !== true) return null
+  const hiringCities = (await getTrainerRows(trainerId)).filter(canHireTrainer).map(row => row.city?.S ?? '').filter(Boolean)
   const shared = await loadPersonFields(profile.pessoa_id?.S, {
     name, googlePhotoUrl: googleProfilePhotoUrl(profile.googlePhotoUrl?.S), dateOfBirth: '',
   })
   return {
     trainerId, name: shared.name, googlePhotoUrl: shared.googlePhotoUrl, slug: profile.slug?.S ?? '',
+    graduacao: resolveGraduacao(profile.cref?.S ?? '', profile.graduacao?.S), ...trainerQualification(profile), cities: [...new Set(hiringCities)],
     tagline: profile.tagline?.S ?? '',
     aboutMe: profile.aboutMe?.S ?? '',
     education: profile.education?.S ?? '',
@@ -202,6 +207,21 @@ async function getPublicTrainerBySlug(slug: string) {
   }))
   const trainerId = result.Item?.trainerId?.S
   return trainerId ? getPublicTrainerById(trainerId) : null
+}
+
+async function getTrainerSharePage(event: Parameters<APIGatewayProxyHandler>[0]) {
+  const slug = event.pathParameters?.slug?.trim() ?? ''
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(slug)) return response(404, { error: 'Perfil indisponível.' })
+  try {
+    const trainer = await getPublicTrainerBySlug(slug)
+    if (!trainer) return response(404, { error: 'Perfil indisponível.' })
+    const origin = publicSiteOrigin(process.env.FITPESO_WHATSAPP_LOGIN_URL)
+    const domain = event.requestContext?.domainName ?? ''
+    const stage = event.requestContext?.stage ?? ''
+    const shareUrl = /^[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com$/.test(domain) && /^[a-zA-Z0-9_-]+$/.test(stage)
+      ? 'https://' + domain + '/' + stage + '/api/trainers/share/' + encodeURIComponent(slug) : ''
+    return { statusCode: 200, headers: sharePageHeaders, body: renderTrainerShare(trainer, origin, shareUrl) }
+  } catch { return response(503, { error: 'Página indisponível temporariamente.' }) }
 }
 
 function validAcademias(value: unknown) {
@@ -290,6 +310,7 @@ async function registerCustomer(data: Record<string, unknown>) {
     if (byEmail.Items?.some(item => item.status?.S === 'ACTIVE'))
       throw new Error('Esta conta Google já está cadastrada. Entre em vez de cadastrar.')
     const profile = await registerGoogleCustomerIdentity({
+      legalAccepted: true,
       sub: googleSubject, email, name,
       googlePhotoUrl: verifiedGooglePhotoUrl, ...(sex ? { sex } : {}),
       ...(heightCm !== undefined ? { heightCm } : {}),
@@ -323,6 +344,7 @@ async function registerCustomer(data: Record<string, unknown>) {
             ...(heightCm !== undefined ? { heightCm: { N: String(heightCm) } } : {}),
             status: { S: 'PENDING_VERIFICATION' },
             whatsappVerified: { BOOL: false },
+            ...legalAcceptanceFields('LEGACY_CUSTOMER_SIGNUP'),
             createdAt: { S: new Date(now * 1000).toISOString() },
           },
           ConditionExpression: 'attribute_not_exists(whatsapp) OR attribute_not_exists(#verified) OR #verified = :false',
@@ -581,10 +603,11 @@ async function getCustomerProfile(event: Parameters<APIGatewayProxyHandler>[0]) 
           name: item.nome?.S ?? '',
           googlePhotoUrl: item.googlePhotoUrl?.S ?? '',
           dateOfBirth: item.nascimento?.S ?? '',
+          email: item.email?.S ?? '',
         })
         return response(200, { authenticated: true, profile: {
           name: personFields.name, whatsapp: item.whatsapp?.S ?? '', whatsappVerified: item.whatsappVerified?.BOOL === true, accountKey: '',
-          customerId, userId, email: item.email?.S ?? '',
+          customerId, userId, email: personFields.email ?? '',
           dateOfBirth: personFields.dateOfBirth, sex: item.sexo?.S ?? '',
           heightCm: item.altura_cm?.N ? Number(item.altura_cm.N) : undefined,
           googlePhotoUrl: personFields.googlePhotoUrl,
@@ -621,17 +644,18 @@ async function getCustomerProfile(event: Parameters<APIGatewayProxyHandler>[0]) 
           : session.Item?.identityProof?.S === 'EMAIL' && session.Item.email?.S
             ? await trySyncIdentity(() => syncEmailCustomerIdentity(legacy, session.Item!.email!.S!))
             : { identityStatus: 'pending' as const }
-      const linkedPersonId = customer.Item.pessoa_id?.S
+      const linkedPersonId = identity && 'identity' in identity ? identity.identity?.pessoaId ?? customer.Item.pessoa_id?.S : customer.Item.pessoa_id?.S
       const personFields = await loadPersonFields(linkedPersonId, {
         name: customer.Item.name?.S ?? '',
         googlePhotoUrl: customer.Item.googlePhotoUrl?.S ?? '',
         dateOfBirth: customer.Item.dateOfBirth?.S ?? '',
+        email: customer.Item.email?.S ?? '',
       })
       return response(200, { authenticated: true, profile: {
         name: personFields.name,
         whatsapp,
         whatsappVerified: true,
-        email: customer.Item.email?.S ?? '',
+        email: personFields.email ?? '',
         dateOfBirth: personFields.dateOfBirth,
         sex: customer.Item.sex?.S ?? '',
         heightCm: customer.Item.heightCm?.N ? Number(customer.Item.heightCm.N) : undefined,
@@ -1408,6 +1432,7 @@ async function getTrainerSession(event: Parameters<APIGatewayProxyHandler>[0]) {
       instagram: item.instagram?.S ?? '',
       cref: item.cref?.S ?? '',
       graduacao: resolveGraduacao(item.cref?.S ?? '', item.graduacao?.S),
+      ...trainerQualification(item),
       academias: item.academias?.L?.map((x: { S?: string }) => x.S ?? '').filter(Boolean) ?? [],
       sex: item.sex?.S ?? '',
       slug: item.slug?.S ?? '',
@@ -1889,6 +1914,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
     const academyNames = [...new Set([...legacyNames, ...academyLinks.names])]
     if (academyNames.length > 5) return response(400, { error: 'Selecione no máximo cinco academias.' })
     const graduacao = resolveGraduacao(cref, data.graduacao ?? existing.graduacao?.S)
+    const resetReview = rows.some(row => (row.cref?.S ?? '') !== cref) || auth.profile!.name !== (data.name as string).trim().replace(/\s+/g, ' ')
     const time = new Date().toISOString()
     const versionOf = (city: string) => rows.find(row => row.city?.S === city)?.updatedAt?.S
     const versionCondition = (city: string) => versionOf(city) ? ' AND updatedAt = :previousUpdatedAt' : ' AND attribute_not_exists(updatedAt)'
@@ -1900,7 +1926,8 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
           (data.dateOfBirth ? ', dateOfBirth = :dob' : '') +
           (data.sex !== undefined ? ', sex = :sex' : '') +
           (changeSlug ? ', slug = :slug' : '') +
-          pageFields.filter(key => data[key] !== undefined).map(key => ', ' + key + ' = :' + key).join(''),
+          pageFields.filter(key => data[key] !== undefined).map(key => ', ' + key + ' = :' + key).join('') +
+          (resetReview ? ' REMOVE crefReviewStatus, reviewedCref, crefReviewedAt, crefReviewedBy' : ''),
         ConditionExpression: '#active = :yes AND whatsappVerified = :yes AND whatsapp = :phone' +
           (changeSlug ? (oldSlug ? ' AND slug = :oldSlug' : ' AND attribute_not_exists(slug)') : '') + versionCondition(city),
         ExpressionAttributeNames: { '#name': 'name', '#active': 'active' },
@@ -1926,6 +1953,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
       ...(changeSlug ? { slug: { S: requestedSlug! } } : {}),
       ...Object.fromEntries(pageFields.filter(key => data[key] !== undefined).map(key => [key, { S: (data[key] as string).trim() }])),
     }
+    if (resetReview) for (const field of ['crefReviewStatus', 'reviewedCref', 'crefReviewedAt', 'crefReviewedBy']) delete (shared as Record<string, AttributeValue>)[field]
     for (const city of addedCities) changes.push({ Put: { TableName: tableName,
       Item: { ...shared, city: { S: city } }, ConditionExpression: 'attribute_not_exists(trainerId)' } })
     for (const city of removedCities) changes.push({ Delete: { TableName: tableName,
@@ -2134,6 +2162,7 @@ async function listTrainerReceivedRequests(event: Parameters<APIGatewayProxyHand
   if (!tableName) return response(503, { error: 'Serviço indisponível.' })
   const now = Math.floor(Date.now() / 1000)
   const trainerId = auth.profile!.trainerId
+  if (!auth.profile!.canBeHired) return response(200, { requests: [] })
   try {
     const requests: Array<Record<string, unknown>> = []
     for (const status of ['VALIDATED', 'PROCESSED']) {
@@ -2149,6 +2178,8 @@ async function listTrainerReceivedRequests(event: Parameters<APIGatewayProxyHand
         }))
         for (const item of result.Items ?? []) {
           if (!item.selectedTrainerIds?.SS?.includes(trainerId) || item.lifecycle?.S !== 'OPEN') continue
+          const city = item.city?.S ?? ''
+          if (!auth.profile!.cities.includes(city)) continue
           const id = item.requestId?.S ?? ''
           const expiresAt = Number(item.validUntil?.N ?? 0)
           if (!id || !expiresAt) continue
@@ -2403,7 +2434,7 @@ async function registerTrainer(
       ...cityChanges,
       ...(canonicalPersonId ? [
         { ConditionCheck: { TableName: process.env.FITPESO_PESSOA_IDENTIFICACAO_TABLE!, Key: { identificationKey: { S: identificationKey('WHATSAPP', whatsapp) } }, ConditionExpression: 'pessoa_id = :p', ExpressionAttributeValues: { ':p': { S: canonicalPersonId } } } },
-        { ConditionCheck: { TableName: process.env.FITPESO_PESSOA_TABLE!, Key: { pessoa_id: { S: canonicalPersonId } }, ConditionExpression: 'attribute_exists(pessoa_id) AND (attribute_not_exists(ativo) OR ativo = :yes) AND attribute_not_exists(deletionRequestedAt)', ExpressionAttributeValues: { ':yes': { BOOL: true } } } },
+        { ConditionCheck: { TableName: process.env.FITPESO_PESSOA_TABLE!, Key: { pessoa_id: { S: canonicalPersonId } }, ConditionExpression: 'attribute_exists(pessoa_id) AND (attribute_not_exists(ativo) OR ativo = :yes) AND attribute_not_exists(deletionRequestedAt) AND termsVersion = :terms AND privacyVersion = :privacy AND attribute_exists(legalAcceptedAt)', ExpressionAttributeValues: { ':yes': { BOOL: true }, ':terms': { S: LEGAL_VERSIONS.terms }, ':privacy': { S: LEGAL_VERSIONS.privacy } } } },
         { Update: { TableName: process.env.FITPESO_TIPO_USUARIO_TABLE!, Key: { tipo_usuario_id: { N: '3' } }, UpdateExpression: 'SET codigo = if_not_exists(codigo, :role), nome = if_not_exists(nome, :role)', ExpressionAttributeValues: { ':role': { S: 'PERSONAL' } } } },
         { Put: { TableName: process.env.FITPESO_USUARIO_TABLE!, Item: { user_id: { S: canonicalUserId }, pessoa_id: { S: canonicalPersonId }, tipo_usuario_id: { N: '3' }, tipo: { S: 'PERSONAL' }, ativo: { BOOL: true }, criado_em: { S: new Date().toISOString() } }, ConditionExpression: 'attribute_not_exists(user_id)' } },
         { Put: { TableName: process.env.FITPESO_PERSONAL_V2_TABLE!, Item: { personal_id: { S: trainerId }, user_id: { S: canonicalUserId }, legacyTrainerId: { S: trainerId }, cidade: { S: cities[0] }, graduacao: { S: graduacao }, ativo: { BOOL: true } }, ConditionExpression: 'attribute_not_exists(personal_id)' } },
@@ -2510,6 +2541,7 @@ async function registerTrainer(
               whatsappVerifiedAt: { N: submittedAt },
               signupSource: { S: 'BETA_WHATSAPP' },
             } : {}),
+            ...(!canonicalPersonId ? legalAcceptanceFields(betaSignup ? 'BETA_VERIFIED_SIGNUP' : 'LEGACY_TRAINER_SIGNUP') : {}),
             submittedAt: { N: submittedAt },
           },
           ConditionExpression: 'attribute_not_exists(city) AND attribute_not_exists(trainerId)',
@@ -2668,6 +2700,45 @@ async function authorizeAdminCustomers(event: Parameters<APIGatewayProxyHandler>
   return { ok: true, pessoaId }
 }
 
+async function reviewTrainerQualification(event: Parameters<APIGatewayProxyHandler>[0]) {
+  const admin = await authorizeAdminCustomers(event)
+  if (!admin.ok) return admin.error
+  const trainerId = event.pathParameters?.trainerId?.trim() ?? ''
+  const data = parseBody(event)
+  const decision = data?.decision
+  const cref = typeof data?.cref === 'string' ? data.cref.trim().toUpperCase() : ''
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(trainerId) || !validQualificationCref(cref) ||
+      (decision !== 'APPROVED' && decision !== 'REJECTED' && decision !== 'PENDING_REVIEW'))
+    return response(400, { error: 'Informe o CREF salvo e uma decisão válida.' })
+  try {
+    const table = process.env.TRAINERS_TABLE!
+    const rows = await getTrainerRows(trainerId)
+    if (!rows.length) return response(404, { error: 'Profissional não encontrado.' })
+    if (rows.some(row => row.cref?.S !== cref || row.graduacao?.S === 'estagiario' ||
+      (decision === 'APPROVED' && (row.active?.BOOL !== true || row.whatsappVerified?.BOOL !== true))))
+      return response(409, { error: 'Confira o CREF, a ativação e o WhatsApp confirmado do profissional.' })
+    const now = new Date().toISOString()
+    const changes: TransactWriteItem[] = rows.map(row => ({
+      Update: {
+        TableName: table, Key: { city: { S: row.city!.S! }, trainerId: { S: trainerId } },
+        UpdateExpression: 'SET crefReviewStatus = :decision, reviewedCref = :cref, crefReviewedAt = :now, crefReviewedBy = :admin, updatedAt = :now',
+        ConditionExpression: 'cref = :cref AND (attribute_not_exists(graduacao) OR graduacao <> :intern)' +
+          (decision === 'APPROVED' ? ' AND #active = :yes AND whatsappVerified = :yes' : '') +
+          (row.updatedAt?.S ? ' AND updatedAt = :previous' : ' AND attribute_not_exists(updatedAt)'),
+        ...(decision === 'APPROVED' ? { ExpressionAttributeNames: { '#active': 'active' } } : {}),
+        ExpressionAttributeValues: { ':decision': { S: String(decision) }, ':cref': { S: cref }, ':now': { S: now }, ':admin': { S: admin.pessoaId }, ':intern': { S: 'estagiario' },
+          ...(decision === 'APPROVED' ? { ':yes': { BOOL: true } } : {}),
+          ...(row.updatedAt?.S ? { ':previous': { S: row.updatedAt.S } } : {}) },
+      },
+    }))
+    await dynamodb.send(new TransactWriteItemsCommand({ TransactItems: changes }))
+    return response(200, { updated: true, qualificationStatus: decision })
+  } catch (error) {
+    if (error instanceof TransactionCanceledException) return response(409, { error: 'Cadastro alterado. Atualize os dados e revise novamente.' })
+    return response(503, { error: 'Não foi possível registrar a análise do CREF.' })
+  }
+}
+
 async function listAdminTrainers(event: Parameters<APIGatewayProxyHandler>[0]) {
   const auth = await authenticateAdmin(event)
   if ('error' in auth) return auth.error
@@ -2702,6 +2773,7 @@ async function listAdminTrainers(event: Parameters<APIGatewayProxyHandler>[0]) {
         sex: item.sex?.S ?? 'feminino',
         cref: item.cref?.S ?? '',
       graduacao: resolveGraduacao(item.cref?.S ?? '', item.graduacao?.S),
+        ...trainerQualification(item), whatsappVerified: item.whatsappVerified?.BOOL === true,
         instagram: item.instagram?.S ?? '',
         slug: item.slug?.S ?? '',
         cities: [...new Set(trainerRows.map(row => row.city?.S ?? '').filter(Boolean))],
@@ -2777,14 +2849,21 @@ async function updateAdminTrainer(event: Parameters<APIGatewayProxyHandler>[0]) 
       ...(first.submittedAt?.N ? { submittedAt: { N: first.submittedAt.N } } : {}),
       updatedAt: { S: now }, updatedByAdmin: { S: auth.profile!.whatsapp },
     }
+    if ((first.cref?.S ?? '') !== cref || first.whatsapp?.S !== whatsapp || (first.name?.S ?? '') !== sharedItem.name.S) {
+      for (const field of ['crefReviewStatus', 'reviewedCref', 'crefReviewedAt', 'crefReviewedBy']) delete (sharedItem as Record<string, AttributeValue>)[field]
+    }
     const retained = cities.filter(city => oldCities.includes(city))
     const added = cities.filter(city => !oldCities.includes(city))
     const removed = oldCities.filter(city => !cities.includes(city))
+    const versionCheck = (city: string) => {
+      const version = existingRows.find(row => row.city?.S === city)?.updatedAt?.S
+      return version ? { ConditionExpression: 'updatedAt = :previous', ExpressionAttributeValues: { ':previous': { S: version } } } : { ConditionExpression: 'attribute_exists(trainerId) AND attribute_not_exists(updatedAt)' }
+    }
     const transaction: any[] = [
       ...await trainerCityChanges(trainerId, oldCities, cities),
-      ...retained.map(city => ({ Put: { TableName: tableName, Item: { ...sharedItem, city: { S: city } } } })),
+      ...retained.map(city => ({ Put: { TableName: tableName, Item: { ...sharedItem, city: { S: city } }, ...versionCheck(city) } })),
       ...added.map(city => ({ Put: { TableName: tableName, Item: { ...sharedItem, city: { S: city } }, ConditionExpression: 'attribute_not_exists(city) AND attribute_not_exists(trainerId)' } })),
-      ...removed.map(city => ({ Delete: { TableName: tableName, Key: { city: { S: city }, trainerId: { S: trainerId } } } })),
+      ...removed.map(city => ({ Delete: { TableName: tableName, Key: { city: { S: city }, trainerId: { S: trainerId } }, ...versionCheck(city) } })),
     ]
     if (first.pessoa_id?.S && first.user_id?.S && process.env.FITPESO_PERSONAL_V2_TABLE) {
       const linked = (await dynamodb.send(new GetItemCommand({ TableName: process.env.FITPESO_PERSONAL_V2_TABLE, Key: { personal_id: { S: trainerId } }, ConsistentRead: true }))).Item
@@ -3031,7 +3110,7 @@ async function getActiveTrainersForCity(city: string, includePersonData = true) 
       TableName: tableName,
       KeyConditionExpression: '#city = :city',
       FilterExpression: '#active = :active',
-      ProjectionExpression: '#city, #trainerId, #name, #whatsapp, #active, #slug, #instagram, #sex, #cref, #academias, #academyIds, #googlePhotoUrl, #pessoa_id',
+      ProjectionExpression: '#city, #trainerId, #name, #whatsapp, #active, #slug, #instagram, #sex, #cref, #academias, #academyIds, #googlePhotoUrl, #pessoa_id, whatsappVerified, graduacao, crefReviewStatus, reviewedCref',
       ExpressionAttributeNames: {
         '#city': 'city',
         '#trainerId': 'trainerId',
@@ -3085,6 +3164,7 @@ async function getActiveTrainersForCity(city: string, includePersonData = true) 
     }
   }
   return items.flatMap(item => {
+    if (!canHireTrainer(item)) return []
     const trainerId = item.trainerId?.S ?? ''
     const shared = people.get(item.pessoa_id?.S ?? '')
     const name = shared?.name || item.name?.S?.trim() || ''
@@ -3255,11 +3335,11 @@ async function getTrainerRequest(event: Parameters<APIGatewayProxyHandler>[0]) {
     const trainerResult = await dynamodb.send(new GetItemCommand({
       TableName: trainersTable,
       Key: { city: { S: item.city?.S ?? '' }, trainerId: { S: claims.tid } },
-      ProjectionExpression: '#trainerId, #active',
+      ProjectionExpression: '#trainerId, #active, whatsappVerified, cref, graduacao, crefReviewStatus, reviewedCref',
       ExpressionAttributeNames: { '#trainerId': 'trainerId', '#active': 'active' },
       ConsistentRead: true,
     }))
-    if (trainerResult.Item?.active?.BOOL !== true || trainerResult.Item.trainerId?.S !== claims.tid) return invalid()
+    if (!canHireTrainer(trainerResult.Item) || trainerResult.Item?.trainerId?.S !== claims.tid) return invalid()
 
     const fullName = item.clientName?.S?.trim() ?? ''
     if (!fullName) return invalid()
@@ -3589,6 +3669,7 @@ async function createFitpesoRequest(event: Parameters<APIGatewayProxyHandler>[0]
 
   await dynamodb.send(new TransactWriteItemsCommand({
     TransactItems: [
+      ...selectedTrainerIds.map(id => hiringCondition(trainersTable, city, id)),
       {
         Put: {
           TableName: requestsTable,
@@ -3656,15 +3737,15 @@ async function submitTrainerProposal(data: Record<string, unknown> | null) {
     const trainerResult = await dynamodb.send(new GetItemCommand({
       TableName: trainersTable,
       Key: { city: { S: request.city?.S ?? '' }, trainerId: { S: claims.trainerId } },
-      ProjectionExpression: '#trainerId, #name, #whatsapp, #active, #instagram',
+      ProjectionExpression: '#trainerId, #name, #whatsapp, #active, #instagram, whatsappVerified, cref, graduacao, crefReviewStatus, reviewedCref',
       ExpressionAttributeNames: { '#trainerId': 'trainerId', '#name': 'name', '#whatsapp': 'whatsapp', '#active': 'active', '#instagram': 'instagram' },
       ConsistentRead: true,
     }))
-    const trainer = trainerResult.Item?.active?.BOOL === true ? trainerResult.Item : undefined
+    const trainer = canHireTrainer(trainerResult.Item) ? trainerResult.Item : undefined
     if (!trainer) return response(403, { error: 'Este profissional não está ativo ou não está selecionado para esta solicitação.' })
     const validUntil = Math.min(now + 3 * 24 * 60 * 60, Number(request.validUntil.N))
     await dynamodb.send(new TransactWriteItemsCommand({ TransactItems: [
-      { ConditionCheck: { TableName: trainersTable, Key: { city: { S: request.city?.S ?? '' }, trainerId: { S: claims.trainerId } }, ConditionExpression: '#active = :yes', ExpressionAttributeNames: { '#active': 'active' }, ExpressionAttributeValues: { ':yes': { BOOL: true } } } },
+      hiringCondition(trainersTable, request.city?.S ?? '', claims.trainerId),
       { Update: {
         TableName: requestTable, Key: { requestId: { S: claims.requestId } },
         UpdateExpression: 'ADD proposalCount :one',
@@ -3719,7 +3800,8 @@ async function sendCustomerRequestToTrainers(event: Parameters<APIGatewayProxyHa
   }
   const trainerIds = rawIds as string[]
   const requestsTable = process.env.FITPESO_USER_REQUESTS_TABLE
-  if (!requestsTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
+  const trainersTable = process.env.TRAINERS_TABLE
+  if (!requestsTable || !trainersTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
   const now = Math.floor(Date.now() / 1000)
   try {
     const result = await dynamodb.send(new GetItemCommand({
@@ -3739,8 +3821,9 @@ async function sendCustomerRequestToTrainers(event: Parameters<APIGatewayProxyHa
     if (combined.length > 20) return response(409, { error: 'Limite de 20 profissionais por solicitação.' })
     const newIds = combined.filter(id => !existing.includes(id))
     if (!newIds.length) return response(200, { sent: true, added: 0, selectedTrainerIds: combined })
-    await dynamodb.send(new UpdateItemCommand({
-      TableName: requestsTable,
+    await dynamodb.send(new TransactWriteItemsCommand({ TransactItems: [
+      ...newIds.map(id => hiringCondition(trainersTable, item.city?.S ?? '', id)),
+      { Update: { TableName: requestsTable,
       Key: { requestId: { S: requestId } },
       UpdateExpression: 'SET selectedTrainerIds = :ids',
       ConditionExpression: 'clientPhone = :phone AND #lifecycle = :open AND validUntil > :now AND proposalCount < :max AND ' +
@@ -3751,10 +3834,11 @@ async function sendCustomerRequestToTrainers(event: Parameters<APIGatewayProxyHa
         ':now': { N: String(now) }, ':max': { N: '5' },
         ...(existing.length ? { ':previous': { SS: existing } } : {}),
       },
-    }))
+    } },
+    ] }))
     return response(200, { sent: true, added: newIds.length, selectedTrainerIds: combined })
   } catch (error) {
-    if (error instanceof ConditionalCheckFailedException) return response(409, { error: 'A solicitação mudou. Atualize e tente novamente.' })
+    if (error instanceof ConditionalCheckFailedException || error instanceof TransactionCanceledException) return response(409, { error: 'A solicitação mudou. Atualize e tente novamente.' })
     console.error('[imc-submit] Failed to share customer request with trainers', { errorClass: error instanceof Error ? error.name : typeof error })
     return response(503, { error: 'Não foi possível enviar a solicitação aos profissionais agora.' })
   }
@@ -3916,7 +4000,7 @@ async function acceptTrainerProposal(event: Parameters<APIGatewayProxyHandler>[0
       return [{ Update: { TableName: proposalsTable, Key: { requestId: { S: requestId }, trainerId: { S: proposalTrainerId } }, UpdateExpression: 'SET #status = :status', ConditionExpression: '#status = :open', ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':status': { S: proposalTrainerId === trainerId ? 'ACCEPTED' : 'NOT_SELECTED' }, ':open': { S: 'OPEN' } } } }]
     })
     await dynamodb.send(new TransactWriteItemsCommand({ TransactItems: [
-      { ConditionCheck: { TableName: trainersTable, Key: { city: { S: request.city?.S ?? '' }, trainerId: { S: trainerId } }, ConditionExpression: '#active = :yes', ExpressionAttributeNames: { '#active': 'active' }, ExpressionAttributeValues: { ':yes': { BOOL: true } } } },
+      hiringCondition(trainersTable, request.city?.S ?? '', trainerId),
       { Update: { TableName: requestTable, Key: { requestId: { S: requestId } }, UpdateExpression: 'SET lifecycle = :accepted, acceptedAt = :nowIso, acceptedTrainerId = :trainerId REMOVE expiresAt', ConditionExpression: 'clientPhone = :phone AND validUntil > :now AND lifecycle IN (:open, :closed)', ExpressionAttributeValues: { ':accepted': { S: 'ACCEPTED' }, ':nowIso': { S: new Date(now * 1000).toISOString() }, ':trainerId': { S: trainerId }, ':phone': { S: request.clientPhone!.S! }, ':now': { N: String(now) }, ':open': { S: 'OPEN' }, ':closed': { S: 'CLOSED' } } } },
       { Put: { TableName: atendimentosTable, Item: { requestId: { S: requestId }, customerWhatsapp: { S: request.clientPhone!.S! }, trainerId: { S: trainerId }, acceptedAt: { S: new Date(now * 1000).toISOString() }, status: { S: 'INICIADO' } }, ConditionExpression: 'attribute_not_exists(requestId)' } },
       ...updates,
@@ -4135,8 +4219,7 @@ async function listPublicCities(registration: boolean) {
   const cities = (await getCities()).filter(city => city.active)
   if (registration) return cities
   const available: typeof cities = []
-  // City availability is independent of gym membership. Keep the existing active
-  // directory rule until the separate professional eligibility stage is implemented.
+  // Public hiring availability requires a qualified trainer, regardless of gym membership.
   for (let offset = 0; offset < cities.length; offset += 8) {
     const matches = await Promise.all(cities.slice(offset, offset + 8).map(async city => {
       const trainers = await getActiveTrainersForCity(city.cityKey, false)
@@ -4241,6 +4324,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/upload-photo')) return uploadProfilePhoto(event, true)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/customers/upload-photo')) return uploadProfilePhoto(event, false)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/upload-banner')) return uploadTrainerBanner(event)
+  if (event.httpMethod === 'GET' && event.resource?.endsWith('/trainers/share/{slug}')) return getTrainerSharePage(event)
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/trainers/banner/{trainerId}')) return getTrainerBanner(event)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/manage-account')) return manageOwnAccount(event, true)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/customers/manage-account')) return manageOwnAccount(event, false)
@@ -4270,6 +4354,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     return updateAdminCustomer(event, parseBody(event), admin.pessoaId)
   }
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/admin/trainers')) return listAdminTrainers(event)
+  if (event.httpMethod === 'PUT' && event.resource?.endsWith('/admin/trainers/{trainerId}/qualification')) return reviewTrainerQualification(event)
   if (event.httpMethod === 'PUT' && event.resource?.endsWith('/admin/trainers/{trainerId}')) return updateAdminTrainer(event)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/profile')) {
     const auth = await getTrainerSession(event)
@@ -4352,6 +4437,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     return issuePersonFromProfile(pessoaId, profile.whatsapp)
   }
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-attach-phone')) return attachPersonPhone(event, parseBody(event))
+  if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-accept-legal')) return acceptPersonLegal(event, parseBody(event))
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-customer')) return addPersonCustomer(event)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/auth/person-add-trainer')) return preparePersonTrainer(event)
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/auth/me')) {
@@ -4430,6 +4516,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   }
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/customers/register')) {
     const registration = parseBody(event)
+    if (!isCurrentLegalAcceptance(registration?.legalAcceptance)) return response(400, { error: 'Aceite os termos atuais e confirme a leitura da política de privacidade.' })
     if (registration?.code !== undefined) return completePhoneSignup(registration)
     if (!isValidCustomerRegistration(registration)) return response(400, { error: 'Confira o nome, o WhatsApp e os dados informados.' })
     try {
@@ -4519,6 +4606,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/verification-status')) return getTrainerSignupStatus(parseBody(event))
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/register')) {
     const registration = parseBody(event)
+    if (!isCurrentLegalAcceptance(registration?.legalAcceptance)) return response(400, { error: 'Aceite os termos atuais e confirme a leitura da política de privacidade.' })
     if (!isValidTrainerRegistration(registration, true)) return response(400, { error: 'Confira nome, WhatsApp, cidade e os campos opcionais.' })
     try {
       const { slug, verificationCode, browserToken, expiresAt } = await registerTrainer(registration!)

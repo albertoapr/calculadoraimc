@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, reactive, ref, watch, type Ref } from 'vue'
+import { LEGAL_VERSIONS } from '../../shared/legal-versions'
 import type { AcademyWrite } from '../services/academiesService'
 import { redeemBetaTrainerSignup, completeBetaTrainerSignup, startCustomerPhoneSignup, checkCustomerPhoneSignup } from '../services/signupService'
 import {
@@ -52,6 +53,9 @@ export function useTrainerSignup(options: {
   // O cadastro pessoal existente alimenta a ativação profissional; não criar outra pessoa.
   const trainerStatus = ref('')
   const betaTrainerSignupToken = ref('')
+  const trainerLegalInherited = ref(false)
+  const trainerAcceptTerms = ref(false)
+  const trainerAcknowledgePrivacy = ref(false)
   const betaAcademyHint = ref('')
 
   async function startBetaTrainerSignupFromLink() {
@@ -200,6 +204,7 @@ export function useTrainerSignup(options: {
     verifiedPhone = proof.whatsapp
     proofExpiresAt = proof.expiresAt * 1000
     betaTrainerSignupToken.value = proof.sessionToken
+    trainerLegalInherited.value = true
     trainerForm.phone = proof.whatsapp
     trainerForm.name = proof.name
     trainerForm.email = email
@@ -307,6 +312,7 @@ export function useTrainerSignup(options: {
       trainerStatus.value = validationError
       return
     }
+    if (!trainerLegalInherited.value && (!trainerAcceptTerms.value || !trainerAcknowledgePrivacy.value)) { trainerStatus.value = 'Aceite os termos e confirme a leitura da política de privacidade.'; return }
 
     const controller = new AbortController()
     registrationRequest = controller
@@ -330,7 +336,7 @@ export function useTrainerSignup(options: {
         ...(account?.googleCredential ? { googleCredential: account.googleCredential } : {}),
       }
       const sessionToken = await completeBetaTrainerSignup(
-        { ...payload, onboardingSessionToken: betaTrainerSignupToken.value },
+        { ...payload, onboardingSessionToken: betaTrainerSignupToken.value, ...(!trainerLegalInherited.value ? { legalAcceptance: { termsVersion: LEGAL_VERSIONS.terms, privacyVersion: LEGAL_VERSIONS.privacy, acceptTerms: trainerAcceptTerms.value, acknowledgePrivacy: trainerAcknowledgePrivacy.value } } : {}) },
         controller.signal,
       )
       if (disposed || controller.signal.aborted) return
@@ -348,6 +354,9 @@ export function useTrainerSignup(options: {
   }
   function stopTrainerRegistration() {
     generation++
+    trainerLegalInherited.value = false
+    trainerAcceptTerms.value = false
+    trainerAcknowledgePrivacy.value = false
     stopTrainerVerification()
     trainerVerificationLink.value = ''
     betaTrainerSignupToken.value = ''
@@ -382,6 +391,9 @@ export function useTrainerSignup(options: {
     linkedAccount,
     trainerStatus,
     betaTrainerSignupToken,
+    trainerLegalInherited,
+    trainerAcceptTerms,
+    trainerAcknowledgePrivacy,
     betaAcademyHint,
     startBetaTrainerSignupFromLink,
     trainerVerificationLink,

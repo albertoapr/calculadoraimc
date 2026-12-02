@@ -96,7 +96,7 @@ export async function redeemBetaTrainerSignup(code: string) {
 }
 
 export async function completeBetaTrainerSignup(
-  payload: TrainerSignupInput & { onboardingSessionToken: string },
+  payload: TrainerSignupInput & { onboardingSessionToken: string; legalAcceptance?: { termsVersion: string; privacyVersion: string; acceptTerms: boolean; acknowledgePrivacy: boolean } },
   signal?: AbortSignal,
 ) {
   const response = await requestApi<{

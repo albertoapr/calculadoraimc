@@ -1,4 +1,5 @@
-import { nextTick, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
+import { calculateTrainerCompletion } from '../utils/trainerProfileCompletion'
 import { mergeTrainerSection, pickTrainerSection, type TrainerProfileSection } from '../utils/trainerProfileSections'
 import {
   isValidBirthDate,
@@ -61,6 +62,16 @@ export function useAccountProfile(options: AccountProfileOptions) {
   const editingProfileSaving = ref(false)
   let generation = 0
   const editingProfileReady = ref(false)
+  const savedTrainerProfile = ref<TrainerAccountProfile | null>(null)
+  const trainerCompletion = computed(() => savedTrainerProfile.value ? calculateTrainerCompletion(savedTrainerProfile.value) : null)
+  const trainerQualificationStatus = computed(() => savedTrainerProfile.value?.qualificationStatus)
+  const savedTrainerSlug = computed(() => savedTrainerProfile.value?.slug ?? '')
+
+  function recordSavedTrainerMedia(trainerId: string, field: 'googlePhotoUrl' | 'bannerUpdatedAt', value: string) {
+    if (savedTrainerProfile.value?.trainerId === trainerId && editingProfileReady.value && editingProfileType.value === 'trainer') {
+      savedTrainerProfile.value = { ...savedTrainerProfile.value, [field]: value }
+    }
+  }
 
   function profileForEditing(profile: AccountProfile): EditableProfile {
     const result = {} as EditableProfile
@@ -102,6 +113,7 @@ export function useAccountProfile(options: AccountProfileOptions) {
     editingProfileStatus.value = ''
     editingProfileLoading.value = true
     editingProfileReady.value = false
+    savedTrainerProfile.value = null
     options.openView()
     await nextTick()
     window.scrollTo(0, 0)
@@ -111,6 +123,7 @@ export function useAccountProfile(options: AccountProfileOptions) {
       const profile = await loadAccountProfile(type, token)
       if (generation !== currentGeneration || !options.isViewOpen() || options.getToken(type) !== token) return
       applyProfileForEditing(profile)
+      savedTrainerProfile.value = type === 'trainer' && 'trainerId' in profile ? { ...profile } : null
       editingProfileReady.value = true
       editingProfileStatus.value = ''
     } catch (error) {
@@ -169,6 +182,7 @@ export function useAccountProfile(options: AccountProfileOptions) {
             tagline: values.tagline, aboutMe: values.aboutMe, education: values.education, workingMethod: values.workingMethod, pricing: values.pricing }
         : { name, sex: values.sex as 'masculino' | 'feminino', ...(values.heightCm !== undefined ? { heightCm: values.heightCm } : {}), ...(birth ? { dateOfBirth: birth } : {}) })
       if (generation !== currentGeneration || !options.isViewOpen() || options.getToken(type) !== token) return
+      if (trainer && 'trainerId' in profile) savedTrainerProfile.value = { ...profile }
       if (section && trainer) {
         // Keep drafts in other sections, including a cover uploaded separately.
         const saved = profileForEditing(profile)
@@ -188,6 +202,7 @@ export function useAccountProfile(options: AccountProfileOptions) {
 
   function resetAccountProfile() {
     generation += 1
+    savedTrainerProfile.value = null
     editingProfileReady.value = false
     editingProfileStatus.value = ''
     editingProfileLoading.value = false
@@ -201,6 +216,10 @@ export function useAccountProfile(options: AccountProfileOptions) {
     editingProfileStatus,
     editingProfileLoading,
     editingProfileReady,
+    trainerCompletion,
+    trainerQualificationStatus,
+    savedTrainerSlug,
+    recordSavedTrainerMedia,
     editingProfileSaving,
     openMyProfile,
     saveMyProfile,

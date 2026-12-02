@@ -1,3 +1,4 @@
+import { legalAcceptanceFields, isCurrentLegalAcceptance } from './legal-acceptance'
 import { createHash, randomBytes } from 'node:crypto'
 import { DynamoDBClient, GetItemCommand, PutItemCommand, UpdateItemCommand, TransactWriteItemsCommand, TransactionCanceledException, ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
@@ -154,6 +155,7 @@ export async function verifyProgressivePhone(data: Record<string, unknown> | nul
 }
 
 export async function completePhoneSignup(data: Record<string, unknown> | null) {
+  if (!isCurrentLegalAcceptance(data?.legalAcceptance)) return reply(400, { error: 'Aceite os termos e confirme a leitura da política de privacidade.' })
   const code = data?.code, token = data?.sessionToken
   const name = typeof data?.name === 'string' ? data.name.trim().replace(/\s+/g, ' ') : ''
   const email = typeof data?.email === 'string' ? data.email.trim().toLowerCase() : ''
@@ -187,7 +189,7 @@ export async function completePhoneSignup(data: Record<string, unknown> | null) 
         ExpressionAttributeValues: { ':flow': { S: 'fitpeso-progressive-phone' }, ':customer': { S: 'customer' }, ':hash': { S: sessionHash }, ':phone': { S: whatsapp }, ':now': { N: String(now) } } } },
       { Put: { TableName: customers, Item: { whatsapp: { S: whatsapp }, name: { S: name }, sex: { S: sex },
         ...(email ? { email: { S: email } } : {}), ...(typeof height === 'number' ? { heightCm: { N: String(height) } } : {}),
-        status: { S: 'ACTIVE' }, whatsappVerified: { BOOL: true }, verifiedAt: { S: timestamp }, createdAt: { S: timestamp } },
+        status: { S: 'ACTIVE' }, whatsappVerified: { BOOL: true }, verifiedAt: { S: timestamp }, createdAt: { S: timestamp }, ...legalAcceptanceFields('VERIFIED_CUSTOMER_SIGNUP', timestamp) },
         ConditionExpression: 'attribute_not_exists(whatsapp) OR (#status = :pending AND whatsappVerified = :false)',
         ExpressionAttributeNames: { '#status': 'status' },
         ExpressionAttributeValues: { ':pending': { S: 'PENDING_VERIFICATION' }, ':false': { BOOL: false } } } },

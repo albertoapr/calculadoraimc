@@ -81,40 +81,40 @@ Regra: o endereço inicial é gerado automaticamente, mas o profissional pode pe
 
 | ID | Tarefa | Status |
 |---|---|---|
-| 6.1 | Percentual de preenchimento | Pendente |
-| 6.2 | Barra de progresso | Pendente |
-| 6.3 | Informações pendentes | Pendente |
-| 6.4 | Indicador por seção | Pendente |
-| 6.5 | Botão Completar meu perfil | Pendente |
-| 6.6 | Orientar sobre benefícios | Pendente |
+| 6.1 | Percentual de preenchimento | Implementado |
+| 6.2 | Barra de progresso | Implementado |
+| 6.3 | Informações pendentes | Implementado |
+| 6.4 | Indicador por seção | Implementado |
+| 6.5 | Botão Completar meu perfil | Implementado |
+| 6.6 | Orientar sobre benefícios | Implementado |
 
 ## Etapa 7 — Situação do perfil profissional
 
 | ID | Tarefa | Status |
 |---|---|---|
-| 7.1 | Separar conta pendente, ativa, inativa e exclusão solicitada da disponibilidade para contratação | Pendente |
-| 7.2 | Verificar CREF antes de habilitar contratação | Pendente |
-| 7.3 | Aplicar regras nas buscas e APIs de solicitações/propostas | Pendente |
+| 7.1 | Separar conta pendente, ativa, inativa e exclusão solicitada da disponibilidade para contratação | Implementado |
+| 7.2 | Verificar CREF antes de habilitar contratação | Implementado |
+| 7.3 | Aplicar regras nas buscas e APIs de solicitações/propostas | Implementado |
 
 ## Etapa 8 — Página profissional
 
 | ID | Tarefa | Status |
 |---|---|---|
-| 8.1 | Disponibilizar após confirmação, observando habilitação | Pendente |
-| 8.2 | Capa padrão | Pendente |
-| 8.3 | Ocultar seções vazias | Pendente |
-| 8.4 | Compartilhar minha página | Pendente |
-| 8.5 | Visualizar minha página | Pendente |
-| 8.6 | Prévia no WhatsApp | Pendente |
+| 8.1 | Disponibilizar após confirmação, observando habilitação | Implementado |
+| 8.2 | Capa padrão | Implementado |
+| 8.3 | Ocultar seções vazias | Implementado |
+| 8.4 | Compartilhar minha página | Implementado |
+| 8.5 | Visualizar minha página | Implementado |
+| 8.6 | Prévia no WhatsApp | Implementado — validar no WhatsApp |
 
 ## Etapa 9 — Termos, privacidade e segurança
 
 | ID | Tarefa | Status |
 |---|---|---|
-| 9.1 | Termos de uso | Pendente |
-| 9.2 | Política de privacidade | Pendente |
-| 9.3 | Aceite obrigatório | Pendente |
-| 9.4 | Registrar data e versão | Pendente |
+| 9.1 | Termos de uso | Minuta implementada — revisão jurídica |
+| 9.2 | Política de privacidade | Minuta implementada — revisão jurídica |
+| 9.3 | Aceite obrigatório | Implementado no cadastro — validar |
+| 9.4 | Registrar data e versão | Implementado no cadastro — validar |
 | 9.5 | Revisar segurança das APIs | Pendente |
 | 9.6 | Procedimento efetivo de exclusão | Pendente |
 | 9.7 | Reativação | Pendente |
@@ -190,3 +190,23 @@ A inscrição inicial passa a exigir somente e-mail confirmado por link ou crede
 ## Histórico — etapa 5, Meu cadastro progressivo
 
 Meu cadastro do PERSONAL organizado em dez seções sanfonadas, reutilizando RequestAccordionItem e as cores dos temas claro/escuro. Campos existentes de formação/especializações, CREF, cidades, academias, apresentação, metodologia, preços, capa, subtítulo e slug foram separados. Oito seções têm salvamento individual: o frontend consulta o perfil persistido antes de montar o payload completo exigido pela API legada, aplica somente o rascunho da seção escolhida e preserva os demais rascunhos locais. Fotos continuam com upload separado. Indicações mantém código/link e compartilhamento; Gerenciar conta mantém os controles existentes. O formulário de cliente continua com salvamento único. Não altera habilitação/CREF obrigatório, estrutura de dados nem regras de exclusão. A API ainda valida o perfil completo e não possui PATCH por seção; concorrência entre consulta e gravação e validações de dados legados permanecem pontos de revisão. Teste de isolamento de rascunhos acrescentado, ainda não executado. Edição da pessoa sem perfil, listagem dos indicados, percentual de preenchimento e melhorias da página pública continuam pendentes. Validar build e interface antes de promover para main.
+
+## Histórico — etapa 6, completude do perfil
+
+Barra de progresso e percentual na tela Meu cadastro do PERSONAL, com base exclusivamente no perfil retornado pela API autenticada e nos uploads confirmados. Pesos: pessoais 15 (nome 5, foto 5, nascimento 5); contatos 10 (WhatsApp confirmado 7, e-mail válido 3); profissionais 20 (categoria/CREF coerentes 10, formação e especializações 10); locais 20 (cidade); sobre mim 10; forma de trabalho 10; valores 5; página profissional 10 (slug 3, subtítulo 3, capa 4). Instagram, academia e sexo não reduzem a completude; estagiário classificado corretamente pode completar o perfil sem CREF. Formato do CREF não equivale a verificação profissional. Não há coluna adicional nem mudança nas permissões. O botão Completar meu perfil abre a primeira seção incompleta e a lista de pendências permite navegar diretamente às seções. Contas legadas sem e-mail precisarão vinculá-lo pelo fluxo de verificação, não disponível nesta edição. Testes de cálculo e separação entre rascunho e dados salvos acrescentados; validação real de build e interface pendente. Etapa 7 continua separada.
+
+## Histórico — etapa 7, habilitação profissional
+
+Conta ativa e completude não equivalem à habilitação. Situações derivadas: inativo, WhatsApp pendente, estagiário, aguardando análise, aprovado e não aprovado. Somente cadastro ativo, telefone confirmado, categoria profissional e CREF formatado aprovado pelo administrador para o mesmo número pode receber novas solicitações, propostas e aceites; a aprovação é manual, não é consulta automática ao conselho. A análise registra decisão, CREF, data e administrador nos registros por cidade; alterações de CREF invalidam a decisão. API de análise separada do CRUD administrativo. Página pública permanece acessível por link para ativos confirmados, identifica estagiário e oculta contratação se indisponível. Listagem e envio Beta, seleção de clientes e novas relações comerciais filtram a habilitação, com condições transacionais nos novos envios/propostas/aceites. Nenhuma aprovação automática de legados, nenhum encerramento retroativo de atendimento. Antes de publicar em main, analisar os CREFs existentes para evitar esvaziar o catálogo. Testes adicionados, build e integração ainda pendentes. Revisar duplicidade de CREF, periodicidade de revalidação e consistência de alterações de nome pela identidade compartilhada na revisão de segurança.
+
+## Histórico — etapa 8, capa e contratação direta
+
+Página personalizada usa a imagem padrão da home quando não há banner ou a imagem personalizada falha. Treine comigo foi movido para antes das seções expansíveis; continua restrito à habilitação da etapa 7. A API pública retorna cidades habilitadas do profissional. O fluxo de treinamento usa a cidade preferida se atendida, ou a primeira cidade disponível do profissional, carrega a lista elegível e pré-seleciona somente o personal da página. Quando possível sugere academia vinculada; sem academia, o cliente escolhe o local. Seleção permanece em locais compatíveis e é invalidada na mudança de cidade. O rascunho existente armazena os IDs durante a autenticação. Teste de entrada direta acrescentado, execução e validação visual pendentes.
+
+## Histórico — etapa 8, divulgação do perfil
+
+Seções vazias (inclusive espaços) são ocultadas. Em Meu cadastro > Minha página profissional, o personal pode visualizar o endereço publicado em nova aba, compartilhar pelo WhatsApp ou copiar o link. Os links usam somente o slug persistido, nunca rascunhos; a capa padrão também aparece no editor. Como Amplify hospeda uma SPA estática, o compartilhamento usa uma rota pública HTML do API Gateway (`/api/trainers/share/{slug}`), com Open Graph gerado no servidor, nome e categoria, subtítulo/apresentação, imagem padrão estável e redirecionamento no navegador para a página normal no ambiente correto. O HTML escapa dados do perfil e não inclui contatos ou credenciais. Perfis inativos ou sem confirmação não geram prévia. A prévia usa a imagem padrão, não o banner particular; uma URL de compartilhamento no próprio domínio e imagem personalizada podem ser melhorias posteriores. Sem alteração nas regras de habilitação ou nas tabelas. Validar build, imagem estática e prévia real no WhatsApp (cache externo) antes de divulgar. Etapa 9 permanece pendente.
+
+## Histórico — etapa 9.1 a 9.4, termos e privacidade
+
+Minutas versionadas em `public/legal/`, disponíveis no rodapé e inscrição. Versões centralizadas em `shared/legal-versions.ts`; não editar documentos publicados, criar nova versão e preservar arquivo antigo. Após confirmar identidade por e-mail/Google, antes de criar perfil, a pessoa precisa aceitar termos e confirmar ciência da política (não equivale a consentimento geral LGPD). API autenticada `/api/auth/person-accept-legal` grava data UTC do servidor, versões, origem e histórico na pessoa; tentativas concorrentes da mesma versão não duplicam registros. Criação de cliente e personal a partir da pessoa exige aceite vigente no backend, inclusive condição transacional. Cadastro independente iniciado pela Beta exige dois checkboxes e grava recibo na linha profissional; cadastro legado direto exige objeto legalAcceptance, e integrações antigas devem atualizar o contrato. Cadastros administrativos não podem registrar aceite em nome do titular. O fluxo de criação inicial de pessoa sem perfil continua possível antes do aceite (autenticação não é contratação). Ao gerenciar perfis, pessoas existentes sem aceite são solicitadas; não há bloqueio global de sessões legadas, nem migração automática de recibos legados para pessoa, que precisam de revisão na etapa 9.5. Não houve alteração de chaves ou criação de tabela. Bases: Lei 13.709/2018, arts. 7, 9, 11, 18 e 46; Lei 8.078/1990, art. 49. Antes da main, validar titular/controlador, contato, bases legais e fluxos efetivos, menores, avaliação corporal, retenção, transferências internacionais, cancelamento e pagamentos, revisar juridicamente e versionar texto definitivo. Não considerar a minuta prova de conformidade. Segurança geral, exclusão efetiva, reativação, política de reaceite para usuários antigos e testes de integração/deploy continuam pendentes.

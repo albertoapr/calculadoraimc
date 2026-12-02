@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 import HomeHeader from '../layout/HomeHeader.vue'
+import { LEGAL_DOCUMENTS } from '../../../shared/legal-versions'
 const {
   theme, signupContact, customerStatus, setGoogleButtonContainer, googleProfileStatus,
   emailLoginPending, emailLoginSubmitting, emailLoginError,
@@ -29,6 +30,7 @@ const {
     <p v-if="customerStatus" class="status" role="status">{{ customerStatus }}</p>
     <form v-if="!emailLoginPending" class="form login-step-form" @submit.prevent="continuePersonEmailSignup">
       <p class="field-wide intro">Informe seu e-mail ou continue com Google. Escolha seus perfis depois.</p>
+      <small class="field-wide">Consulte os <a :href="LEGAL_DOCUMENTS.terms" target="_blank" rel="noopener noreferrer">Termos de uso</a> e a <a :href="LEGAL_DOCUMENTS.privacy" target="_blank" rel="noopener noreferrer">Política de privacidade</a>. O aceite será solicitado após confirmar sua identidade, antes de criar seu perfil.</small>
       <label class="field field-wide" for="signup-contact">
         <span class="field-label">E-mail</span>
         <input id="signup-contact" v-model="signupContact" name="email" type="email" autocomplete="email" maxlength="254" placeholder="voce@exemplo.com" required />

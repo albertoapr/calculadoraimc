@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
+import TrainerCompletionCard from './TrainerCompletionCard.vue'
+import { qualificationLabel } from '../../utils/trainerQualification'
 import ProfileAccordionSection from './ProfileAccordionSection.vue'
 import type { TrainerProfileSection } from '../../utils/trainerProfileSections'
 import RequestAccordionItem from '../../components/RequestAccordionItem.vue'
@@ -30,6 +32,9 @@ const {
   editingProfileStatus,
   editingProfileLoading,
   editingProfileReady,
+  trainerCompletion,
+  trainerQualificationStatus,
+  recordSavedTrainerMedia,
   editingProfileSaving,
   saveMyProfile,
   saveTrainerSection,
@@ -40,6 +45,19 @@ const {
 const isTrainer = computed(() => editingProfileType.value === 'trainer')
 const expandedSection = ref<string | null>(null)
 const lastSaveSection = ref<TrainerProfileSection | null>(null)
+const uploadingBanner = ref(false)
+function sectionCompletion(id: TrainerProfileSection) {
+  return trainerCompletion.value?.sections.find(section => section.id === id)
+}
+async function completeNextSection(id?: TrainerProfileSection) {
+  const section = id ?? trainerCompletion.value?.remaining[0]?.id
+  if (!section || editingProfileSaving.value) return
+  if (expandedSection.value !== section) toggleProfileSection(section)
+  await nextTick()
+  const heading = document.getElementById('profile-heading-' + section)
+  heading?.focus({ preventScroll: true })
+  heading?.scrollIntoView({ block: 'center', behavior: 'auto' })
+}
 function toggleProfileSection(section: string) {
   if (editingProfileSaving.value) return
   if (lastSaveSection.value && lastSaveSection.value !== section) {
@@ -171,9 +189,11 @@ async function changeProfilePhoto(event: Event) {
       if (imageBase64) break
     }
     if (!imageBase64) throw new Error('Não foi possível reduzir o tamanho da foto.')
+    const trainerId = editingProfile.trainerId ?? ''
     const url = await uploadAccountPhoto(type, token, imageBase64)
     if (getToken() !== token || editingProfileType.value !== type) return
     customerPhotoUrl.value = url
+    if (type === 'trainer') recordSavedTrainerMedia(trainerId, 'googlePhotoUrl', url)
     photoFailed.value = false
     photoStatus.value = 'Foto de perfil atualizada.'
   } catch (error) {
@@ -210,7 +230,12 @@ async function shareTrainerReferral() {
     <p class="intro">{{ isTrainer ? 'Abra uma seção para atualizar seu perfil. Salve as alterações de cada seção separadamente.' : 'Consulte e atualize as informações do seu cadastro.' }}</p>
     <p v-if="editingProfileLoading" class="status" role="status">Carregando seu cadastro…</p>
     <form v-else-if="editingProfileReady" class="form contact-fields" :class="{ 'trainer-profile-form': isTrainer }" @submit.prevent="!isTrainer && saveMyProfile()">
-      <ProfileAccordionSection :enabled="isTrainer" section="personal" title="Dados pessoais" :preview="editingProfile.name" :open="expandedSection === 'personal'" :busy="editingProfileSaving" @toggle="toggleProfileSection('personal')">
+      <div v-if="isTrainer" class="field-wide qualification-summary" role="status">
+        <strong>{{ qualificationLabel(trainerQualificationStatus) }}</strong>
+        <small>{{ trainerQualificationStatus === 'APPROVED' ? 'Seu cadastro pode receber novas solicitações de treinamento.' : trainerQualificationStatus === 'INTERN' ? 'Você pode completar e divulgar seu perfil, identificado como estagiário. A contratação autônoma não está disponível.' : 'Informe seu CREF e aguarde a análise administrativa antes de receber novas contratações.' }}</small>
+      </div>
+      <TrainerCompletionCard v-if="isTrainer && trainerCompletion" :completion="trainerCompletion" :busy="editingProfileSaving || uploadingPhoto || uploadingBanner" @complete="completeNextSection" />
+      <ProfileAccordionSection :enabled="isTrainer" section="personal" :completion="sectionCompletion('personal')" title="Dados pessoais" :preview="editingProfile.name" :open="expandedSection === 'personal'" :busy="editingProfileSaving" @toggle="toggleProfileSection('personal')">
       <div class="google-profile-photo field-wide">
         <img v-if="customerPhotoUrl && !photoFailed" :src="customerPhotoUrl" alt="Sua foto de perfil" width="88" height="88" referrerpolicy="no-referrer" @error="photoFailed = true" />
         <div v-else class="profile-photo-placeholder" aria-hidden="true">{{ editingProfile.name.charAt(0).toUpperCase() || '?' }}</div>
@@ -254,11 +279,11 @@ async function shareTrainerReferral() {
       <template v-if="editingProfileType === 'customer'"><label class="field field-wide" for="profile-sex"><span class="field-label">Sexo</span><select id="profile-sex" v-model="editingProfile.sex" required><option value="" disabled>Selecione o sexo</option><option value="masculino">Masculino</option><option value="feminino">Feminino</option></select></label><label class="field field-wide" for="profile-height"><span class="field-label">Altura (cm)</span><input id="profile-height" v-model.number="editingProfile.heightCm" type="number" inputmode="decimal" min="80" max="250" step="0.1" placeholder="Ex.: 172" /><small>Sua altura é importante para calcular o IMC e outros indicadores da avaliação física.</small></label></template>
 
         <template #actions>
-          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto" @click="saveSection('personal')">{{ editingProfileSaving && lastSaveSection === 'personal' ? 'Salvando…' : 'Salvar seção' }}</button>
+          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto || uploadingBanner" @click="saveSection('personal')">{{ editingProfileSaving && lastSaveSection === 'personal' ? 'Salvando…' : 'Salvar seção' }}</button>
           <p v-if="lastSaveSection === 'personal' && editingProfileStatus" class="status" role="status">{{ editingProfileStatus }}</p>
         </template>
       </ProfileAccordionSection>
-      <ProfileAccordionSection :enabled="isTrainer" section="contact" title="Contatos" :preview="editingProfile.whatsapp" :open="expandedSection === 'contact'" :busy="editingProfileSaving" @toggle="toggleProfileSection('contact')">
+      <ProfileAccordionSection :enabled="isTrainer" section="contact" :completion="sectionCompletion('contact')" title="Contatos" :preview="editingProfile.whatsapp" :open="expandedSection === 'contact'" :busy="editingProfileSaving" @toggle="toggleProfileSection('contact')">
       <PhoneVerification v-if="editingProfileType === 'customer'"
         :whatsapp="editingProfile.whatsapp"
         :verified="editingProfile.whatsappVerified"
@@ -292,11 +317,11 @@ async function shareTrainerReferral() {
       </template>
       <small class="field-wide">Para alterar WhatsApp ou e-mail, é necessária nova verificação.</small>
         <template #actions>
-          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto" @click="saveSection('contact')">{{ editingProfileSaving && lastSaveSection === 'contact' ? 'Salvando…' : 'Salvar seção' }}</button>
+          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto || uploadingBanner" @click="saveSection('contact')">{{ editingProfileSaving && lastSaveSection === 'contact' ? 'Salvando…' : 'Salvar seção' }}</button>
           <p v-if="lastSaveSection === 'contact' && editingProfileStatus" class="status" role="status">{{ editingProfileStatus }}</p>
         </template>
       </ProfileAccordionSection>
-      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="professional" title="Dados profissionais" :preview="editingProfile.cref" :open="expandedSection === 'professional'" :busy="editingProfileSaving" @toggle="toggleProfileSection('professional')">
+      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="professional" :completion="sectionCompletion('professional')" title="Dados profissionais" :preview="editingProfile.cref" :open="expandedSection === 'professional'" :busy="editingProfileSaving" @toggle="toggleProfileSection('professional')">
         <label class="field field-wide" for="profile-cref"
           ><span class="field-label">Registro CREF <span>opcional</span></span>
           <input
@@ -322,11 +347,11 @@ async function shareTrainerReferral() {
           <textarea id="profile-education" v-model="editingProfile.education" maxlength="1500" rows="4" placeholder="Graduação, especializações e certificações" />
         </label>
         <template #actions>
-          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto" @click="saveSection('professional')">{{ editingProfileSaving && lastSaveSection === 'professional' ? 'Salvando…' : 'Salvar seção' }}</button>
+          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto || uploadingBanner" @click="saveSection('professional')">{{ editingProfileSaving && lastSaveSection === 'professional' ? 'Salvando…' : 'Salvar seção' }}</button>
           <p v-if="lastSaveSection === 'professional' && editingProfileStatus" class="status" role="status">{{ editingProfileStatus }}</p>
         </template>
       </ProfileAccordionSection>
-      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="locations" title="Locais de atuação" :preview="editingProfile.cities.join(', ')" :open="expandedSection === 'locations'" :busy="editingProfileSaving" @toggle="toggleProfileSection('locations')">
+      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="locations" :completion="sectionCompletion('locations')" title="Locais de atuação" :preview="editingProfile.cities.join(', ')" :open="expandedSection === 'locations'" :busy="editingProfileSaving" @toggle="toggleProfileSection('locations')">
         <fieldset class="availability-group field-wide">
           <legend>Cidades de atuação</legend>
           <small>Selecione pelo menos uma cidade, mesmo que não atenda em academia.</small>
@@ -389,44 +414,44 @@ async function shareTrainerReferral() {
             <small>{{ editingProfile.academias.length }}/5 academias</small>
         </fieldset>
         <template #actions>
-          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto" @click="saveSection('locations')">{{ editingProfileSaving && lastSaveSection === 'locations' ? 'Salvando…' : 'Salvar seção' }}</button>
+          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto || uploadingBanner" @click="saveSection('locations')">{{ editingProfileSaving && lastSaveSection === 'locations' ? 'Salvando…' : 'Salvar seção' }}</button>
           <p v-if="lastSaveSection === 'locations' && editingProfileStatus" class="status" role="status">{{ editingProfileStatus }}</p>
         </template>
       </ProfileAccordionSection>
-      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="about" title="Sobre mim" :open="expandedSection === 'about'" :busy="editingProfileSaving" @toggle="toggleProfileSection('about')">
+      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="about" :completion="sectionCompletion('about')" title="Sobre mim" :open="expandedSection === 'about'" :busy="editingProfileSaving" @toggle="toggleProfileSection('about')">
         <label class="field field-wide" for="profile-aboutMe">
           <span class="field-label">Apresentação profissional</span>
           <textarea id="profile-aboutMe" v-model="editingProfile.aboutMe" maxlength="1500" rows="4" placeholder="Conte sua trajetória e seus objetivos como profissional" />
         </label>
         <template #actions>
-          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto" @click="saveSection('about')">{{ editingProfileSaving && lastSaveSection === 'about' ? 'Salvando…' : 'Salvar seção' }}</button>
+          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto || uploadingBanner" @click="saveSection('about')">{{ editingProfileSaving && lastSaveSection === 'about' ? 'Salvando…' : 'Salvar seção' }}</button>
           <p v-if="lastSaveSection === 'about' && editingProfileStatus" class="status" role="status">{{ editingProfileStatus }}</p>
         </template>
       </ProfileAccordionSection>
-      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="work" title="Forma de trabalho" :open="expandedSection === 'work'" :busy="editingProfileSaving" @toggle="toggleProfileSection('work')">
+      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="work" :completion="sectionCompletion('work')" title="Forma de trabalho" :open="expandedSection === 'work'" :busy="editingProfileSaving" @toggle="toggleProfileSection('work')">
         <label class="field field-wide" for="profile-workingMethod">
           <span class="field-label">Modalidades e metodologia</span>
           <textarea id="profile-workingMethod" v-model="editingProfile.workingMethod" maxlength="1500" rows="4" placeholder="Explique como são os treinos e o acompanhamento" />
         </label>
         <template #actions>
-          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto" @click="saveSection('work')">{{ editingProfileSaving && lastSaveSection === 'work' ? 'Salvando…' : 'Salvar seção' }}</button>
+          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto || uploadingBanner" @click="saveSection('work')">{{ editingProfileSaving && lastSaveSection === 'work' ? 'Salvando…' : 'Salvar seção' }}</button>
           <p v-if="lastSaveSection === 'work' && editingProfileStatus" class="status" role="status">{{ editingProfileStatus }}</p>
         </template>
       </ProfileAccordionSection>
-      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="pricing" title="Valores" :open="expandedSection === 'pricing'" :busy="editingProfileSaving" @toggle="toggleProfileSection('pricing')">
+      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="pricing" :completion="sectionCompletion('pricing')" title="Valores" :open="expandedSection === 'pricing'" :busy="editingProfileSaving" @toggle="toggleProfileSection('pricing')">
         <label class="field field-wide" for="profile-pricing">
           <span class="field-label">Valores, pacotes e propostas</span>
           <textarea id="profile-pricing" v-model="editingProfile.pricing" maxlength="1500" rows="4" placeholder="Informe como funcionam seus valores e propostas" />
         </label>
         <template #actions>
-          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto" @click="saveSection('pricing')">{{ editingProfileSaving && lastSaveSection === 'pricing' ? 'Salvando…' : 'Salvar seção' }}</button>
+          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto || uploadingBanner" @click="saveSection('pricing')">{{ editingProfileSaving && lastSaveSection === 'pricing' ? 'Salvando…' : 'Salvar seção' }}</button>
           <p v-if="lastSaveSection === 'pricing' && editingProfileStatus" class="status" role="status">{{ editingProfileStatus }}</p>
         </template>
       </ProfileAccordionSection>
-      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="page" title="Minha página profissional" :preview="editingProfile.slug" :open="expandedSection === 'page'" :busy="editingProfileSaving" @toggle="toggleProfileSection('page')">
-        <TrainerPageEditor />
+      <ProfileAccordionSection v-if="isTrainer" :enabled="isTrainer" section="page" :completion="sectionCompletion('page')" title="Minha página profissional" :preview="editingProfile.slug" :open="expandedSection === 'page'" :busy="editingProfileSaving" @toggle="toggleProfileSection('page')">
+        <TrainerPageEditor @uploading="uploadingBanner = $event" />
         <template #actions>
-          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto" @click="saveSection('page')">{{ editingProfileSaving && lastSaveSection === 'page' ? 'Salvando…' : 'Salvar seção' }}</button>
+          <button type="button" class="primary-button field-wide" :disabled="editingProfileSaving || uploadingPhoto || uploadingBanner" @click="saveSection('page')">{{ editingProfileSaving && lastSaveSection === 'page' ? 'Salvando…' : 'Salvar seção' }}</button>
           <p v-if="lastSaveSection === 'page' && editingProfileStatus" class="status" role="status">{{ editingProfileStatus }}</p>
         </template>
       </ProfileAccordionSection>
@@ -443,7 +468,7 @@ async function shareTrainerReferral() {
       </div>
         <p v-if="!referralCode">Seu código de indicação ainda não está disponível.</p>
       </ProfileAccordionSection>
-      <button v-if="!isTrainer" class="primary-button field-wide" type="submit" :disabled="editingProfileSaving || uploadingPhoto">{{ editingProfileSaving ? 'Salvando…' : 'Salvar alterações' }}</button>
+      <button v-if="!isTrainer" class="primary-button field-wide" type="submit" :disabled="editingProfileSaving || uploadingPhoto || uploadingBanner">{{ editingProfileSaving ? 'Salvando…' : 'Salvar alterações' }}</button>
     </form>
     <RequestAccordionItem v-if="editingProfileReady && !editingProfileLoading" :open="manageOpen">
       <template #header>
@@ -489,4 +514,6 @@ async function shareTrainerReferral() {
 .trainer-profile-form { gap: 10px; }
 .trainer-profile-form textarea { width: 100%; min-height: 88px; resize: vertical; }
 :global(html[data-theme='dark'] .trainer-profile-form textarea) { color: #f4f5f0; background: #1b2720; border-color: #3b4b40; }
+.qualification-summary { display:grid; gap:6px; border:1px solid var(--line); border-radius:12px; padding:12px; color:var(--ink); }
+.qualification-summary small { color:var(--muted); }
 </style>

@@ -6,6 +6,7 @@ import { findPersonIdByIdentification, identificationKey, listPersonProfiles } f
 import { betaTrainersByPhone } from './beta-onboarding'
 import { getCityKeys } from './cities'
 import { QueryCommand } from '@aws-sdk/client-dynamodb'
+import { LEGAL_VERSIONS, hasCurrentLegalAcceptance, isCurrentLegalAcceptance, recordPersonLegalAcceptance } from './legal-acceptance'
 
 const db = new DynamoDBClient({})
 const hash = (value: string) => createHash('sha256').update(value).digest('hex')
@@ -166,12 +167,28 @@ export async function readPersonSession(event: APIGatewayProxyEvent) {
   if (row.email?.S) {
     if (await findPersonIdByIdentification('EMAIL', row.email.S) !== pessoaId) return null
   } else if (!whatsapp) return null
-  return { pessoaId, whatsapp, name: person.nome?.S ?? '', email, photo: person.googlePhotoUrl?.S ?? '' }
+  return { pessoaId, whatsapp, name: person.nome?.S ?? '', email, photo: person.googlePhotoUrl?.S ?? '', legalAccepted: hasCurrentLegalAcceptance(person) }
 }
 export async function personSessionResponse(event: APIGatewayProxyEvent) {
   try {
     const person = await readPersonSession(event)
     return person ? reply(200, { authenticated: true, person, profiles: await listPersonProfiles(person.pessoaId) }) : reply(401, { error: 'Entre novamente.' })
+  } catch (error) { return fail(error) }
+}
+export async function acceptPersonLegal(event: APIGatewayProxyEvent, data: Record<string, unknown> | null) {
+  try {
+    const person = await readPersonSession(event)
+    if (!person) return reply(401, { error: 'Entre novamente.' })
+    if (!isCurrentLegalAcceptance(data)) return reply(400, { error: 'Leia e aceite os termos atuais e confirme a leitura da política de privacidade.' })
+    if (!person.legalAccepted) {
+      try { await recordPersonLegalAcceptance(person.pessoaId) }
+      catch (error) {
+        // Concurrent retries must not append duplicate receipts.
+        const current = await readPersonSession(event)
+        if (!current?.legalAccepted || current.pessoaId !== person.pessoaId) throw error
+      }
+    }
+    return reply(200, { accepted: true, versions: LEGAL_VERSIONS })
   } catch (error) { return fail(error) }
 }
 /** Create only after a trusted email or Google proof. Never create a profile here. */
@@ -344,6 +361,7 @@ export async function addPersonCustomer(event: APIGatewayProxyEvent) {
   try {
     const person = await readPersonSession(event)
     if (!person) return reply(401, { error: 'Entre novamente.' })
+    if (!person.legalAccepted) return reply(403, { error: 'Aceite os termos e confirme a leitura da política de privacidade antes de criar o perfil.' })
     const { pessoaId, whatsapp, name } = person
     if (!validPhone(whatsapp) || !name.trim()) return reply(403, { error: 'Confirme seu WhatsApp e nome antes de adicionar o perfil.' })
     const userId = stable('U', pessoaId + '#CLIENTE'), customerId = stable('C', whatsapp)
@@ -353,6 +371,7 @@ export async function addPersonCustomer(event: APIGatewayProxyEvent) {
     const stamp = new Date().toISOString(), token = randomBytes(32).toString('base64url')
     await db.send(new TransactWriteItemsCommand({ TransactItems: [
       { ConditionCheck: { TableName: ids(), Key: { identificationKey: { S: identificationKey('WHATSAPP', whatsapp) } }, ConditionExpression: 'pessoa_id = :p', ExpressionAttributeValues: { ':p': { S: pessoaId } } } },
+      { ConditionCheck: { TableName: people(), Key: { pessoa_id: { S: pessoaId } }, ConditionExpression: 'termsVersion = :terms AND privacyVersion = :privacy AND attribute_exists(legalAcceptedAt) AND (attribute_not_exists(ativo) OR ativo = :yes)', ExpressionAttributeValues: { ':terms': { S: LEGAL_VERSIONS.terms }, ':privacy': { S: LEGAL_VERSIONS.privacy }, ':yes': { BOOL: true } } } },
       { Update: { TableName: table('FITPESO_TIPO_USUARIO_TABLE'), Key: { tipo_usuario_id: { N: '2' } },
         UpdateExpression: 'SET codigo = if_not_exists(codigo, :c), nome = if_not_exists(nome, :c)', ExpressionAttributeValues: { ':c': { S: 'CLIENTE' } } } },
       { Put: { TableName: table('FITPESO_USUARIO_TABLE'), Item: { user_id: { S: userId }, pessoa_id: { S: pessoaId }, tipo_usuario_id: { N: '2' }, tipo: { S: 'CLIENTE' }, ativo: { BOOL: true }, criado_em: { S: stamp } }, ConditionExpression: 'attribute_not_exists(user_id)' } },
@@ -368,6 +387,7 @@ export async function preparePersonTrainer(event: APIGatewayProxyEvent) {
   try {
     const person = await readPersonSession(event)
     if (!person) return reply(401, { error: 'Entre novamente.' })
+    if (!person.legalAccepted) return reply(403, { error: 'Aceite os termos e confirme a leitura da política de privacidade antes de criar o perfil.' })
     if (!validPhone(person.whatsapp) || !person.name.trim()) return reply(403, { error: 'Confirme seu WhatsApp e nome antes de adicionar o perfil.' })
     if ((await betaTrainersByPhone(person.whatsapp)).length || await get(table('FITPESO_USUARIO_TABLE'), { user_id: { S: stable('U', person.pessoaId + '#PERSONAL') } }))
       return reply(409, { error: 'Já existe perfil de personal. Selecione o perfil existente ou procure o suporte.' })

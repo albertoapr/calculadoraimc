@@ -6216,6 +6216,171 @@
         }
       }
     },
+    "/api/admin/trainers/{trainerId}/qualification": {
+      "put": {
+        "tags": [
+          "Administração"
+        ],
+        "summary": "Registrar análise administrativa do CREF",
+        "description": "Exige perfil ADMIN. Aprovação somente para cadastro ativo, WhatsApp confirmado e CREF válido. O CREF precisa coincidir com o cadastro salvo. Alterações de registro invalidam a aprovação.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trainerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cref",
+                  "decision"
+                ],
+                "properties": {
+                  "cref": {
+                    "type": "string"
+                  },
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "APPROVED",
+                      "REJECTED",
+                      "PENDING_REVIEW"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Análise registrada"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "403": {
+            "description": "Acesso restrito"
+          },
+          "409": {
+            "description": "Cadastro alterado ou não elegível"
+          }
+        },
+        "operationId": "reviewTrainerQualification"
+      }
+    },
+    "/api/trainers/share/{slug}": {
+      "get": {
+        "operationId": "getTrainerSharePage",
+        "summary": "Prévia pública da página profissional",
+        "description": "HTML com metadados Open Graph e link para a página profissional. Apenas perfis ativos com WhatsApp confirmado.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML de compartilhamento",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Perfil indisponível"
+          },
+          "503": {
+            "description": "Serviço indisponível"
+          }
+        }
+      }
+    },
+    "/api/auth/person-accept-legal": {
+      "post": {
+        "operationId": "acceptPersonLegal",
+        "summary": "Registrar aceite dos termos e ciência da política de privacidade",
+        "description": "Exige sessão autenticada da pessoa. O servidor registra a versão vigente e data, sem duplicar o aceite da mesma versão.",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "termsVersion",
+                  "privacyVersion",
+                  "acceptTerms",
+                  "acknowledgePrivacy"
+                ],
+                "properties": {
+                  "termsVersion": {
+                    "type": "string",
+                    "const": "2026-12-01.1"
+                  },
+                  "privacyVersion": {
+                    "type": "string",
+                    "const": "2026-12-01.1"
+                  },
+                  "acceptTerms": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "acknowledgePrivacy": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Aceite registrado"
+          },
+          "400": {
+            "description": "Versões incorretas ou aceite incompleto"
+          },
+          "401": {
+            "description": "Sessão inválida"
+          },
+          "409": {
+            "description": "Cadastro alterado"
+          },
+          "503": {
+            "description": "Serviço indisponível"
+          }
+        }
+      }
+    },
     "/api/work-opportunities": {
       "get": {
         "operationId": "listWorkOpportunities",

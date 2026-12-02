@@ -8,6 +8,7 @@ const {
   trainerSlugFromPath,
   isRootHome,
   personalBrandFirstName,
+  publicTrainer,
   trainerProfileFailed,
   viewMode,
   showRequestForm,
@@ -76,7 +77,7 @@ watch(viewMode, (mode) => {
           class="personal-trainer-brand personal-trainer-home-title"
         >
           <span class="personal-trainer-first-name">{{ personalBrandFirstName }}</span>
-          <span class="personal-trainer-role">Personal Trainer</span>
+          <span class="personal-trainer-role">{{ publicTrainer?.graduacao === 'estagiario' ? 'Estagiário' : 'Personal Trainer' }}</span>
         </span>
         <span v-else>Treine com um personal</span>
       </h1>
