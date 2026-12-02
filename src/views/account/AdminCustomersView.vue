@@ -4,7 +4,7 @@ import { listAdminCustomers, promoteAdminCustomer, updateAdminCustomer, type Adm
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 import BirthDatePicker from '../../components/BirthDatePicker.vue'
 
-const { goHome } = useFitpesoContext()
+const { goHomeIgnoringRedirect } = useFitpesoContext()
 const customers = ref<AdminCustomer[]>([])
 const loading = ref(false)
 const saving = ref(false)
@@ -134,7 +134,7 @@ onMounted(() => { void refresh() })
 <template>
   <section class="admin-customers" aria-labelledby="admin-customers-title">
     <h2 id="admin-customers-title" class="request-form-title">
-      <button type="button" class="title-back-button" aria-label="Voltar" @click="goHome(true)">&lt;</button>
+      <button type="button" class="title-back-button" aria-label="Voltar" @click="goHomeIgnoringRedirect()">&lt;</button>
       Gerenciar clientes
     </h2>
     <div class="customer-tools">

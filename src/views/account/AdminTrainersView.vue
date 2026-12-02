@@ -29,7 +29,7 @@ const {
   selectedAdminTrainer,
   reviewSelectedTrainer,
   confirmSelectedTrainerWhatsApp,
-  goHome,
+  goHomeIgnoringRedirect,
 } = useFitpesoContext()
 const cityOptions = computed(() => {
   const labels = new Map(activeCities.value.map(city => [city.cityKey, city.name + ', ' + city.state]))
@@ -41,7 +41,7 @@ const cityOptions = computed(() => {
 <template>
   <section class="admin-trainers-view" aria-labelledby="admin-trainers-title">
     <h2 id="admin-trainers-title" class="request-form-title">
-      <button type="button" class="title-back-button" @click="goHome(true)" aria-label="Voltar">
+      <button type="button" class="title-back-button" @click="goHomeIgnoringRedirect()" aria-label="Voltar">
         &lt;
       </button>
       Gerenciar profissionais
