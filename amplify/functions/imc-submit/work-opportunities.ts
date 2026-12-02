@@ -43,7 +43,7 @@ async function validatedFields(data: Record<string, unknown> | null) {
   return fields
 }
 export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner: string, data: Record<string, unknown> | null) {
-  const table = process.env.WORK_OPPORTUNITIES_TABLE
+  const table = process.env.T_OPP
   if (!table) return fail(503, 'Oportunidades temporariamente indisponíveis.')
   const now = Math.floor(Date.now() / 1000)
   const stamp = new Date().toISOString()

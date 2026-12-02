@@ -3,8 +3,8 @@ import { getCities } from './cities'
 
 /** During migration the legacy directory remains authoritative; mirror the relationships atomically. */
 export async function trainerCityChanges(trainerId: string, previous: string[], next: string[]): Promise<TransactWriteItem[]> {
-  const table = process.env.TRAINER_CITIES_TABLE
-  if (!table) throw new Error('TRAINER_CITIES_TABLE_UNAVAILABLE')
+  const table = process.env.T_TRAINER_CITY
+  if (!table) throw new Error('T_TRAINER_CITY_UNAVAILABLE')
   const catalog = new Map((await getCities()).map(city => [city.cityKey, city.cityId]))
   const keys = new Set([...previous, ...next])
   for (const city of keys) if (!catalog.has(city)) throw new Error('INVALID_CITY')

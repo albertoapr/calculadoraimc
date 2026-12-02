@@ -54,7 +54,7 @@ workOpportunities.addGlobalSecondaryIndex({
   partitionKey: { name: 'personalId', type: dynamodb.AttributeType.STRING },
   sortKey: { name: 'createdAt', type: dynamodb.AttributeType.STRING },
 })
-backend.imcSubmit.addEnvironment('WORK_OPPORTUNITIES_TABLE', workOpportunities.tableName)
+backend.imcSubmit.addEnvironment('T_OPP', workOpportunities.tableName)
 const cities = new dynamodb.Table(requestStack, 'FitpesoCities', {
   partitionKey: { name: 'cityId', type: dynamodb.AttributeType.STRING },
   billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
@@ -220,15 +220,15 @@ backend.imcSubmit.resources.lambda.addToRolePolicy(new iam.PolicyStatement({
 backend.imcSubmit.addEnvironment('IMC_REQUESTS_TABLE', requestCodes.tableName)
 backend.imcSubmit.addEnvironment('TRAINERS_TABLE', trainers.tableName)
 backend.imcSubmit.addEnvironment('CITIES_TABLE', cities.tableName)
-backend.imcSubmit.addEnvironment('CITY_REQUESTS_TABLE', cityRequests.tableName)
+backend.imcSubmit.addEnvironment('T_CITY_REQ', cityRequests.tableName)
 backend.imcSubmit.addEnvironment('ACADEMIES_TABLE', academies.tableName)
-backend.imcSubmit.addEnvironment('TRAINER_ACADEMIES_TABLE', trainerAcademies.tableName)
-backend.imcSubmit.addEnvironment('TRAINER_CITIES_TABLE', trainerCities.tableName)
-backend.imcSubmit.addEnvironment('TRAINER_SLUGS_TABLE', trainerSlugs.tableName)
-backend.imcSubmit.addEnvironment('FITPESO_USER_REQUESTS_TABLE', fitpesoRequests.tableName)
-backend.imcSubmit.addEnvironment('FITPESO_PROPOSALS_TABLE', fitpesoProposals.tableName)
-backend.imcSubmit.addEnvironment('FITPESO_ATENDIMENTOS_TABLE', fitpesoAtendimentos.tableName)
-backend.imcSubmit.addEnvironment('FITPESO_REQUEST_LOCKS_TABLE', requestLocks.tableName)
+backend.imcSubmit.addEnvironment('T_TRAINER_ACAD', trainerAcademies.tableName)
+backend.imcSubmit.addEnvironment('T_TRAINER_CITY', trainerCities.tableName)
+backend.imcSubmit.addEnvironment('T_TRAINER_SLUG', trainerSlugs.tableName)
+backend.imcSubmit.addEnvironment('T_REQ', fitpesoRequests.tableName)
+backend.imcSubmit.addEnvironment('T_PROP', fitpesoProposals.tableName)
+backend.imcSubmit.addEnvironment('T_SERVICE', fitpesoAtendimentos.tableName)
+backend.imcSubmit.addEnvironment('T_LOCK', requestLocks.tableName)
 backend.imcSubmit.addEnvironment('FITPESO_CUSTOMERS_TABLE', customers.tableName)
 backend.imcSubmit.addEnvironment('GOOGLE_OAUTH_CLIENT_ID', '250783469314-bg81qekefpf8rtunb0bppq7uitr5rv2l.apps.googleusercontent.com')
 backend.imcSubmit.addEnvironment('BETA_EMAIL_ADDRESS', 'betasolucoesia@gmail.com')

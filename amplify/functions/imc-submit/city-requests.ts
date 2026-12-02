@@ -4,7 +4,7 @@ import { parseCityRequest } from './city-request-validation'
 
 const db = new DynamoDBClient({})
 function table() {
-  const name = process.env.CITY_REQUESTS_TABLE
+  const name = process.env.T_CITY_REQ
   if (!name) throw new Error('CITY_REQUESTS_UNAVAILABLE')
   return name
 }

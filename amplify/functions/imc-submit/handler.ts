@@ -197,7 +197,7 @@ async function getPublicTrainerById(trainerId: string) {
 }
 
 async function getPublicTrainerBySlug(slug: string) {
-  const tableName = process.env.TRAINER_SLUGS_TABLE
+  const tableName = process.env.T_TRAINER_SLUG
   if (!tableName) throw new Error('Trainer slug directory is not configured')
   const result = await dynamodb.send(new GetItemCommand({
     TableName: tableName,
@@ -1538,12 +1538,12 @@ async function manageOwnAccount(event: Parameters<APIGatewayProxyHandler>[0], tr
       Object.fromEntries(phoneKeys.map((phone, i) => [':phone' + i, { S: phone }]))
     const ownerFilter = trainer ? 'trainerId = :owner' : phoneKeys.length ?
       'customerWhatsapp IN (' + Object.keys(owners).join(', ') + ')' : ''
-    if (ownerFilter && await hasRows('FITPESO_ATENDIMENTOS_TABLE',
+    if (ownerFilter && await hasRows('T_SERVICE',
       '(' + ownerFilter + ') AND (attribute_not_exists(#status) OR NOT (#status IN (:finished, :cancelled)))',
       { ...owners, ...terminal }, { '#status': 'status' }))
       return response(409, { error: 'Conclua os atendimentos e resolva as pendências antes de desativar o perfil.' })
     const now = Math.floor(Date.now() / 1000)
-    if (trainer && await hasRows('FITPESO_PROPOSALS_TABLE', 'trainerId = :id AND #status = :open AND validUntil > :now',
+    if (trainer && await hasRows('T_PROP', 'trainerId = :id AND #status = :open AND validUntil > :now',
       { ':id': { S: trainerId }, ':open': { S: 'OPEN' }, ':now': { N: String(now) } }, { '#status': 'status' }))
       return response(409, { error: 'Existem propostas abertas. Aguarde a conclusão ou o vencimento.' })
     if (!trainer && (phoneKeys.length || profileId)) {
@@ -1551,9 +1551,9 @@ async function manageOwnAccount(event: Parameters<APIGatewayProxyHandler>[0], tr
         ':open': { S: 'OPEN' }, ':closed': { S: 'CLOSED' } }
       const requestOwner = phoneKeys.length ? 'clientPhone IN (' + Object.keys(owners).join(', ') + ') OR customerId = :customer' : 'customerId = :customer'
       // Older accepted requests may not have a verified phone on the canonical customer.
-      if (!phoneKeys.length && await hasRows('FITPESO_USER_REQUESTS_TABLE', 'customerId = :customer AND lifecycle = :accepted', { ':customer': { S: profileId }, ':accepted': { S: 'ACCEPTED' } }))
+      if (!phoneKeys.length && await hasRows('T_REQ', 'customerId = :customer AND lifecycle = :accepted', { ':customer': { S: profileId }, ':accepted': { S: 'ACCEPTED' } }))
         return response(409, { error: 'Existem atendimentos vinculados ao cadastro. Fale com o suporte para verificar as pendências.' })
-      if (await hasRows('FITPESO_USER_REQUESTS_TABLE', '(' + requestOwner + ') AND validUntil > :now AND lifecycle IN (:open, :closed)', values))
+      if (await hasRows('T_REQ', '(' + requestOwner + ') AND validUntil > :now AND lifecycle IN (:open, :closed)', values))
         return response(409, { error: 'Encerre suas solicitações em andamento antes de desativar o cadastro.' })
     }
     const stamp = new Date().toISOString()
@@ -1879,9 +1879,9 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
         values: Record<string, AttributeValue>
         names?: Record<string, string>
       }> = [
-        { table: process.env.FITPESO_USER_REQUESTS_TABLE, filter: 'contains(selectedTrainerIds, :id) AND lifecycle = :open AND validUntil > :now', values: { ':id': { S: auth.profile!.trainerId }, ':open': { S: 'OPEN' }, ':now': { N: String(Math.floor(Date.now() / 1000)) } } },
-        { table: process.env.FITPESO_PROPOSALS_TABLE, filter: 'trainerId = :id AND #status = :open AND validUntil > :now', values: { ':id': { S: auth.profile!.trainerId }, ':open': { S: 'OPEN' }, ':now': { N: String(Math.floor(Date.now() / 1000)) } }, names: { '#status': 'status' } },
-        { table: process.env.FITPESO_ATENDIMENTOS_TABLE, filter: 'trainerId = :id AND (attribute_not_exists(#status) OR NOT (#status IN (:done, :cancelled)))', values: { ':id': { S: auth.profile!.trainerId }, ':done': { S: 'CONCLUIDO' }, ':cancelled': { S: 'CANCELADO' } }, names: { '#status': 'status' } },
+        { table: process.env.T_REQ, filter: 'contains(selectedTrainerIds, :id) AND lifecycle = :open AND validUntil > :now', values: { ':id': { S: auth.profile!.trainerId }, ':open': { S: 'OPEN' }, ':now': { N: String(Math.floor(Date.now() / 1000)) } } },
+        { table: process.env.T_PROP, filter: 'trainerId = :id AND #status = :open AND validUntil > :now', values: { ':id': { S: auth.profile!.trainerId }, ':open': { S: 'OPEN' }, ':now': { N: String(Math.floor(Date.now() / 1000)) } }, names: { '#status': 'status' } },
+        { table: process.env.T_SERVICE, filter: 'trainerId = :id AND (attribute_not_exists(#status) OR NOT (#status IN (:done, :cancelled)))', values: { ':id': { S: auth.profile!.trainerId }, ':done': { S: 'CONCLUIDO' }, ':cancelled': { S: 'CANCELADO' } }, names: { '#status': 'status' } },
       ]
       for (const check of checks) {
         if (!check.table) return response(503, { error: 'Não foi possível verificar atendimentos.' })
@@ -1899,7 +1899,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
       }
     }
     const academyLinks = await resolveRegisteredAcademies(data.academyIds, cities)
-    const linksTable = process.env.TRAINER_ACADEMIES_TABLE
+    const linksTable = process.env.T_TRAINER_ACAD
     if (!linksTable) return response(503, { error: 'Associações de academias indisponíveis.' })
     const existing = rows.find(row => row.city?.S === auth.profile!.city)!
     if (rows.some(row => row.active?.BOOL !== true || row.whatsappVerified?.BOOL !== true || row.whatsapp?.S !== auth.profile!.whatsapp)) return response(409, { error: 'Vínculos inconsistentes. Procure o suporte.' })
@@ -1972,7 +1972,7 @@ async function updateTrainerProfile(event: Parameters<APIGatewayProxyHandler>[0]
     }
     changes.push(...await trainerCityChanges(auth.profile!.trainerId, previousCities, cities))
     if (changeSlug) {
-      const slugTable = process.env.TRAINER_SLUGS_TABLE
+      const slugTable = process.env.T_TRAINER_SLUG
       if (!slugTable) return response(503, { error: 'Endereço do perfil indisponível.' })
       changes.push({ Put: { TableName: slugTable, Item: { slug: { S: requestedSlug! }, trainerId: { S: auth.profile!.trainerId } },
         ConditionExpression: 'attribute_not_exists(slug) OR trainerId = :id',
@@ -2158,7 +2158,7 @@ async function getTrainerLoginStatus(data: Record<string, unknown> | null) {
 async function listTrainerReceivedRequests(event: Parameters<APIGatewayProxyHandler>[0]) {
   const auth = await getTrainerSession(event)
   if (auth.error) return auth.error
-  const tableName = process.env.FITPESO_USER_REQUESTS_TABLE
+  const tableName = process.env.T_REQ
   if (!tableName) return response(503, { error: 'Serviço indisponível.' })
   const now = Math.floor(Date.now() / 1000)
   const trainerId = auth.profile!.trainerId
@@ -2328,7 +2328,7 @@ async function registerTrainer(
   if (!tableName) throw new Error('Trainer directory is not configured')
   const requestCodesTable = process.env.IMC_REQUESTS_TABLE
   if (!requestCodesTable) throw new Error('Trainer verification store is not configured')
-  const slugTableName = process.env.TRAINER_SLUGS_TABLE
+  const slugTableName = process.env.T_TRAINER_SLUG
   if (!slugTableName) throw new Error('Trainer slug directory is not configured')
   // Login Google existente: não confiar em nome, e-mail ou sexo enviados pelo formulário.
   // O sub assinado identifica a pessoa canônica e impede criar uma segunda conta.
@@ -2493,7 +2493,7 @@ async function registerTrainer(
       },
       ...verifiedAcademyIds.map(academyId => ({
         Put: {
-          TableName: process.env.TRAINER_ACADEMIES_TABLE!,
+          TableName: process.env.T_TRAINER_ACAD!,
           Item: { trainerId: { S: trainerId }, academyId: { S: academyId } },
           ConditionExpression: 'attribute_not_exists(trainerId) AND attribute_not_exists(academyId)',
         },
@@ -2578,7 +2578,7 @@ async function registerAdminTrainer(event: Parameters<APIGatewayProxyHandler>[0]
   const auth = await authenticateAdmin(event)
   if ('error' in auth) return auth.error
   const tableName = process.env.TRAINERS_TABLE
-  const slugTable = process.env.TRAINER_SLUGS_TABLE
+  const slugTable = process.env.T_TRAINER_SLUG
   if (!tableName || !slugTable) return response(503, { error: 'Serviço indisponível.' })
   const data = parseBody(event)
   if (!isValidTrainerRegistration(data) || !data?.dateOfBirth) {
@@ -2609,7 +2609,7 @@ async function registerAdminTrainer(event: Parameters<APIGatewayProxyHandler>[0]
   const now = String(Math.floor(Date.now() / 1000))
   try {
     const academyLinks = await resolveRegisteredAcademies(data.academyIds, cities)
-    const linksTable = process.env.TRAINER_ACADEMIES_TABLE
+    const linksTable = process.env.T_TRAINER_ACAD
     if (!linksTable) return response(503, { error: 'Associações de academias indisponíveis.' })
     const legacyAcademias = ((data.academias as string[] | undefined) ?? []).map(value => String(value).trim()).filter(Boolean)
     const allAcademyNames = [...new Set([...legacyAcademias, ...academyLinks.names])]
@@ -2836,7 +2836,7 @@ async function updateAdminTrainer(event: Parameters<APIGatewayProxyHandler>[0]) 
   const auth = await authenticateAdmin(event)
   if ('error' in auth) return auth.error
   const tableName = process.env.TRAINERS_TABLE
-  const slugTable = process.env.TRAINER_SLUGS_TABLE
+  const slugTable = process.env.T_TRAINER_SLUG
   if (!tableName || !slugTable) return response(503, { error: 'Serviço indisponível.' })
   const trainerId = event.pathParameters?.trainerId?.trim() ?? ''
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(trainerId)) return response(400, { error: 'Profissional inválido.' })
@@ -2866,7 +2866,7 @@ async function updateAdminTrainer(event: Parameters<APIGatewayProxyHandler>[0]) 
       }
     }
     const academyLinks = await resolveRegisteredAcademies(data.academyIds, cities)
-    const linksTable = process.env.TRAINER_ACADEMIES_TABLE
+    const linksTable = process.env.T_TRAINER_ACAD
     if (!linksTable) return response(503, { error: 'Associações de academias indisponíveis.' })
     const first = existingRows[0]
     const oldAcademyIds = (first.academyIds?.L ?? []).map(value => value.S ?? '').filter(Boolean)
@@ -2980,8 +2980,8 @@ async function verifyFitpesoRequest(data: Record<string, unknown> | null) {
   const whatsapp = normalizePhone(data?.whatsapp)
   if (!/^[A-Za-z0-9_-]{22}$/.test(code) || !whatsapp) return response(200, { verified: false })
   const codesTable = process.env.IMC_REQUESTS_TABLE
-  const requestsTable = process.env.FITPESO_USER_REQUESTS_TABLE
-  const locksTable = process.env.FITPESO_REQUEST_LOCKS_TABLE
+  const requestsTable = process.env.T_REQ
+  const locksTable = process.env.T_LOCK
   if (!codesTable || !requestsTable || !locksTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
   const now = Math.floor(Date.now() / 1000)
   const codeHash = hashCode(code)
@@ -3287,7 +3287,7 @@ async function listEligibleTrainers(event: Parameters<APIGatewayProxyHandler>[0]
 }
 
 async function listValidFitpesoRequests(event: Parameters<APIGatewayProxyHandler>[0]) {
-  const tableName = process.env.FITPESO_USER_REQUESTS_TABLE
+  const tableName = process.env.T_REQ
   if (!tableName) return response(503, { error: 'Serviço temporariamente indisponível.' })
   const now = Math.floor(Date.now() / 1000)
   const cursor = event.queryStringParameters?.cursor
@@ -3363,7 +3363,7 @@ async function getTrainerRequest(event: Parameters<APIGatewayProxyHandler>[0]) {
   const now = Math.floor(Date.now() / 1000)
   if (Number(claims.exp) <= now) return response(410, { expired: true })
 
-  const requestsTable = process.env.FITPESO_USER_REQUESTS_TABLE
+  const requestsTable = process.env.T_REQ
   const trainersTable = process.env.TRAINERS_TABLE
   if (!requestsTable || !trainersTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
   try {
@@ -3389,7 +3389,7 @@ async function getTrainerRequest(event: Parameters<APIGatewayProxyHandler>[0]) {
 
     const fullName = item.clientName?.S?.trim() ?? ''
     if (!fullName) return invalid()
-    const proposalsTable = process.env.FITPESO_PROPOSALS_TABLE
+    const proposalsTable = process.env.T_PROP
     const existingProposal = proposalsTable ? await dynamodb.send(new GetItemCommand({
       TableName: proposalsTable,
       Key: { requestId: { S: claims.rid }, trainerId: { S: claims.tid } },
@@ -3425,7 +3425,7 @@ async function getTrainerRequest(event: Parameters<APIGatewayProxyHandler>[0]) {
 }
 
 async function markFitpesoRequestProcessed(requestId: string) {
-  const tableName = process.env.FITPESO_USER_REQUESTS_TABLE
+  const tableName = process.env.T_REQ
   if (!tableName || !/^[0-9a-f-]{36}$/i.test(requestId)) return response(400, { processed: false })
   const now = Math.floor(Date.now() / 1000)
   const nowIso = new Date(now * 1000).toISOString()
@@ -3498,7 +3498,7 @@ async function verifyTrainerWhatsApp(data: Record<string, unknown> | null) {
     const academyPlan = await planSignupAcademies(newAcademies, whatsapp)
     const registered = await resolveRegisteredAcademies(item.signupAcademyIds?.SS, cities)
     const academyIds = [...new Set([...registered.ids, ...academyPlan.ids])]
-    const linksTable = process.env.TRAINER_ACADEMIES_TABLE
+    const linksTable = process.env.T_TRAINER_ACAD
     if (academyIds.length && !linksTable) throw new Error('ACADEMY_SERVICE_UNAVAILABLE')
 
     await dynamodb.send(new TransactWriteItemsCommand({
@@ -3648,8 +3648,8 @@ async function createFitpesoRequest(event: Parameters<APIGatewayProxyHandler>[0]
   if (requestData.singleLesson === true && (!Number.isInteger(requestData.singleLessonCount) || Number(requestData.singleLessonCount) < 1 || Number(requestData.singleLessonCount) > 5)) return response(400, { error: 'Escolha de 1 a 5 aulas avulsas.' })
   if (!isValidRequest(requestData)) return response(400, { error: 'Confira os dados do atendimento, como objetivo, academia e disponibilidade.' })
 
-  const requestsTable = process.env.FITPESO_USER_REQUESTS_TABLE
-  const locksTable = process.env.FITPESO_REQUEST_LOCKS_TABLE
+  const requestsTable = process.env.T_REQ
+  const locksTable = process.env.T_LOCK
   const trainersTable = process.env.TRAINERS_TABLE
   if (!requestsTable || !locksTable || !trainersTable) throw new Error('Fitpeso request storage is not configured')
 
@@ -3769,8 +3769,8 @@ async function submitTrainerProposal(data: Record<string, unknown> | null) {
       (data?.message !== undefined && typeof data.message !== 'string')) {
     return response(400, { error: 'Informe um valor mensal válido e uma mensagem opcional.' })
   }
-  const requestTable = process.env.FITPESO_USER_REQUESTS_TABLE
-  const proposalsTable = process.env.FITPESO_PROPOSALS_TABLE
+  const requestTable = process.env.T_REQ
+  const proposalsTable = process.env.T_PROP
   const trainersTable = process.env.TRAINERS_TABLE
   if (!requestTable || !proposalsTable || !trainersTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
   const now = Math.floor(Date.now() / 1000)
@@ -3813,8 +3813,8 @@ async function submitTrainerProposal(data: Record<string, unknown> | null) {
         }))
       } catch (error) { if (!(error instanceof ConditionalCheckFailedException)) throw error }
       const phone = request.clientPhone?.S
-      if (phone && process.env.FITPESO_REQUEST_LOCKS_TABLE) await dynamodb.send(new UpdateItemCommand({
-        TableName: process.env.FITPESO_REQUEST_LOCKS_TABLE, Key: { clientPhone: { S: phone } }, UpdateExpression: 'SET validUntil = :now', ExpressionAttributeValues: { ':now': { N: String(now) } },
+      if (phone && process.env.T_LOCK) await dynamodb.send(new UpdateItemCommand({
+        TableName: process.env.T_LOCK, Key: { clientPhone: { S: phone } }, UpdateExpression: 'SET validUntil = :now', ExpressionAttributeValues: { ':now': { N: String(now) } },
       }))
     }
     return response(201, { submitted: true, validUntil, closed: Number(updated.Item?.proposalCount?.N ?? 0) >= 5 })
@@ -3845,7 +3845,7 @@ async function sendCustomerRequestToTrainers(event: Parameters<APIGatewayProxyHa
     return response(400, { error: 'Selecione de 1 a 20 profissionais válidos.' })
   }
   const trainerIds = rawIds as string[]
-  const requestsTable = process.env.FITPESO_USER_REQUESTS_TABLE
+  const requestsTable = process.env.T_REQ
   const trainersTable = process.env.TRAINERS_TABLE
   if (!requestsTable || !trainersTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
   const now = Math.floor(Date.now() / 1000)
@@ -3893,8 +3893,8 @@ async function sendCustomerRequestToTrainers(event: Parameters<APIGatewayProxyHa
 async function listCustomerRequests(event: Parameters<APIGatewayProxyHandler>[0]) {
   const auth = await authenticateCustomer(event)
   if (auth.error) return auth.error
-  const requestTable = process.env.FITPESO_USER_REQUESTS_TABLE
-  const proposalsTable = process.env.FITPESO_PROPOSALS_TABLE
+  const requestTable = process.env.T_REQ
+  const proposalsTable = process.env.T_PROP
   if (!requestTable || !proposalsTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
   try {
     const customerId = auth.profile!.customerId
@@ -3949,9 +3949,9 @@ async function changeCustomerRequestVisibility(event: Parameters<APIGatewayProxy
   if (!/^[0-9a-f-]{36}$/i.test(requestId) || !['deactivate', 'reactivate'].includes(String(action))) {
     return response(400, { error: 'Solicitação ou ação inválida.' })
   }
-  const tableName = process.env.FITPESO_USER_REQUESTS_TABLE
-  const proposalsTable = process.env.FITPESO_PROPOSALS_TABLE
-  const locksTable = process.env.FITPESO_REQUEST_LOCKS_TABLE
+  const tableName = process.env.T_REQ
+  const proposalsTable = process.env.T_PROP
+  const locksTable = process.env.T_LOCK
   if (!tableName || !proposalsTable || !locksTable) return response(503, { error: 'Serviço indisponível.' })
   const now = Math.floor(Date.now() / 1000)
   const nowIso = new Date(now * 1000).toISOString()
@@ -4026,9 +4026,9 @@ async function acceptTrainerProposal(event: Parameters<APIGatewayProxyHandler>[0
   const requestId = event.pathParameters?.requestId?.trim() ?? ''
   const trainerId = typeof data?.trainerId === 'string' ? data.trainerId : ''
   if (!/^[0-9a-f-]{36}$/i.test(requestId) || !/^[A-Za-z0-9_-]{1,80}$/.test(trainerId)) return response(400, { error: 'Proposta inválida.' })
-  const requestTable = process.env.FITPESO_USER_REQUESTS_TABLE
-  const proposalsTable = process.env.FITPESO_PROPOSALS_TABLE
-  const atendimentosTable = process.env.FITPESO_ATENDIMENTOS_TABLE
+  const requestTable = process.env.T_REQ
+  const proposalsTable = process.env.T_PROP
+  const atendimentosTable = process.env.T_SERVICE
   const trainersTable = process.env.TRAINERS_TABLE
   if (!requestTable || !proposalsTable || !atendimentosTable || !trainersTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
   const now = Math.floor(Date.now() / 1000)
@@ -4051,8 +4051,8 @@ async function acceptTrainerProposal(event: Parameters<APIGatewayProxyHandler>[0
       { Put: { TableName: atendimentosTable, Item: { requestId: { S: requestId }, customerWhatsapp: { S: request.clientPhone!.S! }, trainerId: { S: trainerId }, acceptedAt: { S: new Date(now * 1000).toISOString() }, status: { S: 'INICIADO' } }, ConditionExpression: 'attribute_not_exists(requestId)' } },
       ...updates,
     ] }))
-    if (process.env.FITPESO_REQUEST_LOCKS_TABLE) {
-      try { await dynamodb.send(new UpdateItemCommand({ TableName: process.env.FITPESO_REQUEST_LOCKS_TABLE, Key: { clientPhone: { S: request.clientPhone!.S! } }, UpdateExpression: 'SET validUntil = :now', ExpressionAttributeValues: { ':now': { N: String(now) } } })) }
+    if (process.env.T_LOCK) {
+      try { await dynamodb.send(new UpdateItemCommand({ TableName: process.env.T_LOCK, Key: { clientPhone: { S: request.clientPhone!.S! } }, UpdateExpression: 'SET validUntil = :now', ExpressionAttributeValues: { ':now': { N: String(now) } } })) }
       catch { /* O atendimento já foi registrado; a trava pode expirar naturalmente se não for atualizada. */ }
     }
     return response(200, { accepted: true, acceptedAt: new Date(now * 1000).toISOString() })
@@ -4064,8 +4064,8 @@ async function acceptTrainerProposal(event: Parameters<APIGatewayProxyHandler>[0
 }
 
 async function listProposalNotifications() {
-  const proposalsTable = process.env.FITPESO_PROPOSALS_TABLE
-  const requestTable = process.env.FITPESO_USER_REQUESTS_TABLE
+  const proposalsTable = process.env.T_PROP
+  const requestTable = process.env.T_REQ
   if (!proposalsTable || !requestTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
   const now = Math.floor(Date.now() / 1000)
   const proposals: Array<{ notificationId: string; requestId: string; trainerId: string; clientPhone: string; trainerName: string; url: string }> = []
@@ -4107,7 +4107,7 @@ async function listProposalNotifications() {
 }
 
 async function markProposalNotified(data: Record<string, unknown> | null) {
-  const tableName = process.env.FITPESO_PROPOSALS_TABLE
+  const tableName = process.env.T_PROP
   const requestId = typeof data?.requestId === 'string' ? data.requestId : ''
   const trainerId = typeof data?.trainerId === 'string' ? data.trainerId : ''
   if (!/^[0-9a-f-]{36}$/i.test(requestId) || !/^[A-Za-z0-9_-]{1,80}$/.test(trainerId)) return response(400, { notified: false })
@@ -4129,11 +4129,11 @@ async function markProposalNotified(data: Record<string, unknown> | null) {
 }
 
 async function listAcceptedNotifications(event: Parameters<APIGatewayProxyHandler>[0]) {
-  const tableName = process.env.FITPESO_USER_REQUESTS_TABLE
+  const tableName = process.env.T_REQ
   if (!tableName) return response(503, { error: 'Serviço temporariamente indisponível.' })
   try {
     const result = await dynamodb.send(new QueryCommand({ TableName: tableName, IndexName: 'RequestsByStatus', KeyConditionExpression: '#status = :processed', ExpressionAttributeNames: { '#status': 'status' }, ExpressionAttributeValues: { ':processed': { S: 'PROCESSED' } }, Limit: 100 }))
-    const proposalsTable = process.env.FITPESO_PROPOSALS_TABLE
+    const proposalsTable = process.env.T_PROP
     if (!proposalsTable) return response(503, { error: 'Serviço temporariamente indisponível.' })
     const requests = await Promise.all((result.Items ?? []).filter(item => item.lifecycle?.S === 'ACCEPTED' && item.acceptanceNotified?.BOOL !== true).map(async item => {
       const requestId = item.requestId?.S ?? ''
@@ -4150,7 +4150,7 @@ async function listAcceptedNotifications(event: Parameters<APIGatewayProxyHandle
 }
 
 async function markAcceptanceNotified(requestId: string) {
-  const tableName = process.env.FITPESO_USER_REQUESTS_TABLE
+  const tableName = process.env.T_REQ
   if (!tableName || !/^[0-9a-f-]{36}$/i.test(requestId)) return response(400, { notified: false })
   try {
     await dynamodb.send(new UpdateItemCommand({ TableName: tableName, Key: { requestId: { S: requestId } }, UpdateExpression: 'SET acceptanceNotified = :yes', ConditionExpression: 'lifecycle = :accepted', ExpressionAttributeValues: { ':yes': { BOOL: true }, ':accepted': { S: 'ACCEPTED' } } }))
