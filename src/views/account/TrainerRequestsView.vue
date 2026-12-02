@@ -25,6 +25,6 @@ const { trainerReceivedRequests, trainerRequestsStatus, goHome, openTrainerRecei
         >Ver solicitação e enviar proposta</a
       >
     </article>
-    <button class="back-button" type="button" @click="goHome">Início</button>
+    <button class="back-button" type="button" @click="goHome(true)">Início</button>
   </section>
 </template>

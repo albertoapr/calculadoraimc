@@ -41,7 +41,7 @@ const cityOptions = computed(() => {
 <template>
   <section class="admin-trainers-view" aria-labelledby="admin-trainers-title">
     <h2 id="admin-trainers-title" class="request-form-title">
-      <button type="button" class="title-back-button" @click="goHome" aria-label="Voltar">
+      <button type="button" class="title-back-button" @click="goHome(true)" aria-label="Voltar">
         &lt;
       </button>
       Gerenciar profissionais

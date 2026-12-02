@@ -6,7 +6,7 @@ const { goHome } = useFitpesoContext()
 <template>
   <section class="professional-registration-view" aria-labelledby="professional-registration-title">
     <h2 id="professional-registration-title" class="request-form-title">
-      <button type="button" class="title-back-button" aria-label="Voltar ao início" @click="goHome">
+      <button type="button" class="title-back-button" aria-label="Voltar ao início" @click="goHome(true)">
         &lt;
       </button>
       Consultar Registro profissional

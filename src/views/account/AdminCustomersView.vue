@@ -134,7 +134,7 @@ onMounted(() => { void refresh() })
 <template>
   <section class="admin-customers" aria-labelledby="admin-customers-title">
     <h2 id="admin-customers-title" class="request-form-title">
-      <button type="button" class="title-back-button" aria-label="Voltar" @click="goHome">&lt;</button>
+      <button type="button" class="title-back-button" aria-label="Voltar" @click="goHome(true)">&lt;</button>
       Gerenciar clientes
     </h2>
     <div class="customer-tools">

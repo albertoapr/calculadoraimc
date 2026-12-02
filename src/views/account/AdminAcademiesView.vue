@@ -169,7 +169,7 @@ onMounted(() => {
 <template>
   <section class="admin-academies" aria-labelledby="admin-academies-title">
     <h2 id="admin-academies-title" class="request-form-title">
-      <button class="title-back-button" type="button" aria-label="Voltar" @click="goHome">
+      <button class="title-back-button" type="button" aria-label="Voltar" @click="goHome(true)">
         &lt;
       </button>
       Academias

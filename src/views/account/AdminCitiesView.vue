@@ -111,7 +111,7 @@ onMounted(() => { void refresh(); void refreshRequests() })
 <template>
   <section aria-labelledby="admin-cities-title">
     <h2 id="admin-cities-title" class="request-form-title">
-      <button class="title-back-button" type="button" aria-label="Voltar" @click="goHome">&lt;</button>
+      <button class="title-back-button" type="button" aria-label="Voltar" @click="goHome(true)">&lt;</button>
       Cadastro de cidades
     </h2>
 

@@ -2,8 +2,6 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 const {
-  viewMode,
-  isRootHome,
   goHome,
   customerSignedInName,
   personAccount,
@@ -62,7 +60,7 @@ onBeforeUnmount(() => {
       type="button"
       class="fitpeso-home-brand fitpeso-home-brand-link"
       aria-label="FitPeso — voltar para a tela inicial"
-      @click="goHome"
+      @click="goHome(true)"
     >
       <div class="fitpeso-home-brand-main">
         <svg class="dumbbell-icon" viewBox="0 0 40 40" aria-hidden="true">

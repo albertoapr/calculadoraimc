@@ -169,7 +169,7 @@ const {
       </p>
     </div>
 
-    <button class="primary-button result-request-button" type="button" @click="openRequestForm">
+    <button class="primary-button result-request-button" type="button" @click="openRequestForm()">
       Receber atendimento <span aria-hidden="true">→</span>
     </button>
     <button class="back-button" type="button" @click="editMeasurement">Nova avaliação</button>

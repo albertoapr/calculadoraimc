@@ -4,7 +4,7 @@ const { requestSent, goHome, openSentRequests } = useFitpesoContext()
 </script>
 
 <template>
-  <div v-if="requestSent" class="success-overlay" role="presentation" @click.self="goHome">
+  <div v-if="requestSent" class="success-overlay" role="presentation" @click.self="goHome(true)">
     <section
       class="success-dialog"
       role="dialog"
