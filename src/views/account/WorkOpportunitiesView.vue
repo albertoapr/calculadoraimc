@@ -2,9 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { listCities, type City } from '../../services/citiesService'
-import { changeWorkOpportunity, listWorkOpportunities, saveWorkOpportunity, type OpportunityDraft, type WorkOpportunity } from '../../services/workOpportunitiesService'
+import { changeWorkOpportunity, listWorkOpportunities, saveWorkOpportunity, reviewWorkOpportunity, type OpportunityDraft, type WorkOpportunity } from '../../services/workOpportunitiesService'
 
-const props = defineProps<{ publish: boolean }>()
+const props = defineProps<{ publish: boolean; signedIn: boolean; admin: boolean }>()
 const router = useRouter()
 const days = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
 const types = ['Professor', 'Estagiário']
@@ -23,6 +23,9 @@ const rate = ref<number | string | null>(null)
 const cities = ref<City[]>([])
 const entries = ref<WorkOpportunity[]>([])
 const mine = ref(false)
+const pending = ref(false)
+const betaLink = 'https://wa.me/5521971118383?text=' + encodeURIComponent('/oportunidade')
+function login() { void router.push({ path: '/entrar', query: { returnTo: '/oportunidades' } }) }
 const filterCity = ref('')
 const filterType = ref('')
 const filterModality = ref('')
@@ -35,13 +38,13 @@ let timer: ReturnType<typeof setInterval> | undefined
 let generation = 0
 const normalize = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const active = (v: WorkOpportunity) => v.status === 'ACTIVE' && v.expiresAt > now.value
-const filtered = computed(() => entries.value.filter(v => (mine.value || active(v)) &&
+const filtered = computed(() => entries.value.filter(v => (pending.value || mine.value || active(v)) &&
   (!filterCity.value || v.cityId === filterCity.value) &&
   (!filterType.value || v.vacancyTypes.includes(filterType.value)) &&
   (!filterModality.value || v.modalities.some(m => normalize(m).includes(normalize(filterModality.value.trim()))))))
 const money = (cents: number | null) => cents === null ? '' : (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 const genderLabel = (gender: OpportunityDraft['gender']) => gender === 'male' ? 'Homem' : gender === 'female' ? 'Mulher' : 'Indiferente'
-const remaining = (v: WorkOpportunity) => v.status === 'CLOSED' ? 'Encerrada' : !active(v) ? 'Expirada' :
+const remaining = (v: WorkOpportunity) => v.status === 'PENDING' ? 'Aguardando aprovação' : v.status === 'REJECTED' ? 'Não aprovada' : v.status === 'CLOSED' ? 'Encerrada' : !active(v) ? 'Expirada' :
   'Expira em ' + Math.ceil((v.expiresAt - now.value) / 86400) + ' dia(s)'
 function reset() {
   draft.value = empty()
@@ -60,7 +63,7 @@ async function load() {
   error.value = ''
   entries.value = []
   try {
-    const values = await listWorkOpportunities(mine.value)
+    const values = await listWorkOpportunities(mine.value, pending.value)
     if (version === generation) entries.value = values
   } catch (cause) {
     if (version === generation) error.value = cause instanceof Error ? cause.message : 'Erro ao carregar.'
@@ -92,7 +95,7 @@ async function save() {
     if (!body.modalities.length) throw new Error('Informe pelo menos uma modalidade.')
     if (body.publicationType === 'full' && (!body.vacancyTypes.length || !body.weekDays.length)) throw new Error('Selecione o tipo de vaga e os dias da semana.')
     await saveWorkOpportunity(body, editingId.value || undefined)
-    message.value = editingId.value ? 'Divulgação atualizada.' : 'Oportunidade publicada por sete dias.'
+    message.value = editingId.value ? 'Divulgação atualizada e enviada para aprovação.' : 'Oportunidade enviada para aprovação.'
     reset()
     mine.value = true
     await router.push('/oportunidades')
@@ -106,7 +109,7 @@ async function change(v: WorkOpportunity, action: 'close' | 'republish') {
   try {
     const updated = await changeWorkOpportunity(v.opportunityId, action)
     entries.value = entries.value.map(e => e.opportunityId === updated.opportunityId ? updated : e)
-    message.value = action === 'close' ? 'Oportunidade encerrada.' : 'Oportunidade republicada por sete dias.'
+    message.value = action === 'close' ? 'Oportunidade encerrada.' : 'Oportunidade enviada para nova aprovação.'
   } catch (cause) { error.value = cause instanceof Error ? cause.message : 'Erro ao alterar.' }
   finally { busy.value = false }
 }
@@ -114,8 +117,18 @@ function selectTab(value: boolean) {
   filterCity.value = ''
   filterType.value = ''
   filterModality.value = ''
+  pending.value = false
   mine.value = value
+  void load()
 }
+async function review(v: WorkOpportunity, decision: 'approve' | 'reject') {
+  if (busy.value) return
+  busy.value = true
+  try { await reviewWorkOpportunity(v.opportunityId, decision); await load() }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : 'Erro ao revisar.' }
+  finally { busy.value = false }
+}
+function showPending() { mine.value = false; pending.value = true; void load() }
 const interestMessage = 'Achei essa oportunidade de trabalho na fitpeso.com.br, tenho interesse. Gostaria de saber mais informações sobre a vaga.'
 function whatsappLink(contact: string) {
   if (!/^[+()\d .-]+$/.test(contact)) return ''
@@ -132,7 +145,7 @@ async function share(v: WorkOpportunity) {
     v.weekDays.join(', '), v.startTime && v.endTime ? v.startTime + '–' + v.endTime : '',
     money(v.hourlyRateCents), v.benefits.join(', '), v.substituteTeacher ? 'Professor substituto' : '',
     v.requirements?.length ? 'Requisitos: ' + v.requirements.join(', ') : '', v.description,
-    v.contact ? 'Contato: ' + v.contact : '', v.email ? 'E-mail: ' + v.email : '', v.whatsapp ? 'WhatsApp: ' + v.whatsapp : '',
+    'https://fitpeso.com.br/oportunidades',
     'Oportunidade FitPeso — válida até ' + new Date(v.expiresAt * 1000).toLocaleDateString('pt-BR')].filter(Boolean).join('\n')
   try {
     if (navigator.share) await navigator.share({ text })
@@ -213,15 +226,18 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
         </fieldset>
         <label>Informações adicionais <textarea v-model.trim="draft.description" maxlength="1000" rows="3" /></label>
       </template>
-      <p>{{ editingId ? 'Editar não altera a validade.' : 'A divulgação ficará ativa por sete dias corridos.' }} Publique apenas contatos autorizados.</p>
-      <button class="primary-button" type="submit" :disabled="busy">{{ busy ? 'Salvando…' : editingId ? 'Salvar alterações' : 'Publicar oportunidade' }}</button>
+      <p>{{ editingId ? 'Editar não altera a validade.' : 'Após aprovação administrativa, a divulgação ficará ativa por sete dias corridos.' }} Publique apenas contatos autorizados.</p>
+      <button class="primary-button" type="submit" :disabled="busy">{{ busy ? 'Salvando…' : editingId ? 'Salvar alterações' : 'Enviar para aprovação' }}</button>
       <RouterLink class="secondary-button" to="/oportunidades">Cancelar</RouterLink>
     </form>
     <template v-else>
-      <button class="primary-button" type="button" @click="openNew">Divulgar oportunidade</button>
+      <button class="primary-button" type="button" @click="signedIn ? openNew() : login()">Divulgar oportunidade</button>
+      <a v-if="signedIn" class="secondary-button" :href="betaLink" target="_blank" rel="noopener noreferrer">Divulgar pela Beta (enviar post ou texto)</a>
+      <button v-else class="secondary-button" type="button" @click="login">Divulgar pela Beta</button>
       <div class="opportunity-tabs">
-        <button class="secondary-button" :aria-pressed="!mine" type="button" @click="selectTab(false)">Disponíveis</button>
-        <button class="secondary-button" :aria-pressed="mine" type="button" @click="selectTab(true)">Minhas divulgações</button>
+        <button class="secondary-button" :aria-pressed="!mine && !pending" type="button" @click="selectTab(false)">Disponíveis</button>
+        <button v-if="signedIn" class="secondary-button" :aria-pressed="mine" type="button" @click="selectTab(true)">Minhas divulgações</button>
+        <button v-if="admin" class="secondary-button" type="button" :aria-pressed="pending" @click="showPending">Aprovar divulgações</button>
       </div>
       <label>Cidade <select v-model="filterCity"><option value="">Todas</option><option v-for="city in cities" :key="city.cityId" :value="city.cityId">{{ city.name }}, {{ city.state }}</option></select></label>
       <label>Tipo de vaga <select v-model="filterType"><option value="">Todos</option><option v-for="type in types" :key="type">{{ type }}</option></select></label>
@@ -244,17 +260,23 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
         </template>
         <p v-if="v.substituteTeacher">Professor substituto</p>
         <p>Requisitos: {{ v.requirements?.join(', ') || 'Não informado' }}</p>
-        <p v-if="v.contact">Contato: {{ v.contact }}</p>
-        <p v-if="v.whatsapp">WhatsApp: {{ v.whatsapp }}</p>
-        <p v-if="v.email">E-mail: {{ v.email }}</p>
+        <p v-if="pending && v.sourceText">Original: {{ v.sourceText }}</p>
+        <p v-if="(signedIn || pending) && v.contact">Contato: {{ v.contact }}</p>
+        <p v-if="(signedIn || pending) && v.whatsapp">WhatsApp: {{ v.whatsapp }}</p>
+        <p v-if="(signedIn || pending) && v.email">E-mail: {{ v.email }}</p>
         <strong>{{ remaining(v) }}</strong>
-        <a v-if="active(v) && whatsappLink(v.whatsapp || v.contact)" class="secondary-button" :href="whatsappLink(v.whatsapp || v.contact)" target="_blank" rel="noopener noreferrer">Tenho interesse — WhatsApp</a>
-        <a v-if="active(v) && v.email" class="secondary-button" :href="'mailto:' + v.email">Enviar e-mail</a>
-        <a v-else-if="active(v) && contactLink(v.contact).startsWith('mailto:')" class="secondary-button" :href="contactLink(v.contact)">Enviar e-mail</a>
+        <a v-if="signedIn && active(v) && whatsappLink(v.whatsapp || v.contact)" class="secondary-button" :href="whatsappLink(v.whatsapp || v.contact)" target="_blank" rel="noopener noreferrer">Tenho interesse — WhatsApp</a>
+        <a v-if="signedIn && active(v) && v.email" class="secondary-button" :href="'mailto:' + v.email">Enviar e-mail</a>
+        <a v-else-if="signedIn && active(v) && contactLink(v.contact).startsWith('mailto:')" class="secondary-button" :href="contactLink(v.contact)">Enviar e-mail</a>
+        <button v-if="active(v) && !signedIn" class="primary-button" type="button" @click="login">Entrar para se candidatar</button>
         <button v-if="active(v)" class="secondary-button" type="button" @click="share(v)">Compartilhar</button>
+        <template v-if="pending && admin">
+          <button class="primary-button" type="button" :disabled="busy" @click="review(v, 'approve')">Aprovar e publicar</button>
+          <button class="secondary-button" type="button" :disabled="busy" @click="review(v, 'reject')">Rejeitar</button>
+        </template>
         <template v-if="v.mine">
-          <button v-if="active(v)" class="secondary-button" type="button" :disabled="busy" @click="edit(v)">Editar</button>
-          <button v-if="active(v)" class="secondary-button" type="button" :disabled="busy" @click="change(v, 'close')">Encerrar</button>
+          <button v-if="active(v) || v.status === 'PENDING'" class="secondary-button" type="button" :disabled="busy" @click="edit(v)">Editar</button>
+          <button v-if="active(v) || v.status === 'PENDING'" class="secondary-button" type="button" :disabled="busy" @click="change(v, 'close')">Encerrar</button>
           <button v-else class="secondary-button" type="button" :disabled="busy" @click="change(v, 'republish')">Republicar por 7 dias</button>
         </template>
       </article>

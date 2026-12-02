@@ -25,7 +25,8 @@ export type WorkOpportunity = OpportunityDraft & {
   opportunityId: string
   city: string
   mine: boolean
-  status: 'ACTIVE' | 'CLOSED' | 'EXPIRED'
+  status: 'ACTIVE' | 'CLOSED' | 'EXPIRED' | 'PENDING' | 'REJECTED'
+  sourceText?: string
   createdAt: string
   updatedAt: string
   expiresAt: number
@@ -36,9 +37,9 @@ function token() {
   if (!value) throw new Error('Entre como personal para continuar.')
   return value
 }
-export async function listWorkOpportunities(mine: boolean) {
+export async function listWorkOpportunities(mine: boolean, pending = false) {
   const response = await requestApi<{ opportunities?: WorkOpportunity[]; error?: string }>(endpoint, {
-    token: token(), query: { mine },
+    token: pending ? adminToken() : mine ? token() : sessionStorage.getItem('fitpeso-trainer-session') ?? undefined, query: { mine, pending },
   })
   if (!response.ok || !Array.isArray(response.body?.opportunities))
     throw apiError(response, 'Não foi possível carregar as oportunidades.')
@@ -59,5 +60,12 @@ export async function changeWorkOpportunity(id: string, action: 'close' | 'repub
     { token: token(), method: action === 'close' ? 'DELETE' : 'POST' },
   )
   if (!response.ok || !response.body?.opportunity) throw apiError(response, 'Não foi possível alterar.')
+  return response.body.opportunity
+}
+
+function adminToken() { return sessionStorage.getItem('fitpeso-customer-session') ?? sessionStorage.getItem('fitpeso-google-session') ?? '' }
+export async function reviewWorkOpportunity(id: string, decision: 'approve' | 'reject') {
+  const response = await requestApi<{ opportunity?: WorkOpportunity; error?: string }>(`${endpoint}/${encodeURIComponent(id)}`, { token: adminToken(), method: 'PUT', query: { review: true }, body: { decision } })
+  if (!response.ok || !response.body?.opportunity) throw apiError(response, 'Não foi possível revisar.')
   return response.body.opportunity
 }

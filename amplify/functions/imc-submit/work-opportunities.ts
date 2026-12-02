@@ -9,7 +9,8 @@ type Item = Record<string, AttributeValue>
 type Opportunity = OpportunityFields & {
   opportunityId: string
   personalId: string
-  status: 'ACTIVE' | 'CLOSED'
+  status: 'ACTIVE' | 'CLOSED' | 'PENDING' | 'REJECTED'
+  sourceText?: string
   createdAt: string
   updatedAt: string
   expiresAt: number
@@ -29,8 +30,10 @@ function toItem(value: Opportunity): Item {
 }
 function present(value: Opportunity, owner: string, now: number) {
   const { personalId, ...data } = value
-  return { ...data, mine: personalId === owner,
-    status: value.status === 'CLOSED' ? 'CLOSED' : opportunityIsActive(value.status, value.expiresAt, now) ? 'ACTIVE' : 'EXPIRED' }
+  const { sourceText, ...publicData } = data
+  return { ...publicData, ...(owner === personalId || owner === '@admin' ? { sourceText } : {}),
+    ...(!owner ? { contact: '', email: '', whatsapp: '' } : {}), mine: personalId === owner,
+    status: value.status !== 'ACTIVE' ? value.status : opportunityIsActive(value.status, value.expiresAt, now) ? 'ACTIVE' : 'EXPIRED' }
 }
 async function validatedFields(data: Record<string, unknown> | null) {
   const fields = parseOpportunity(data)
@@ -42,7 +45,7 @@ async function validatedFields(data: Record<string, unknown> | null) {
   }
   return fields
 }
-export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner: string, data: Record<string, unknown> | null) {
+export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner: string, data: Record<string, unknown> | null, admin = false, beta = false) {
   const table = process.env.T_OPP
   if (!table) return fail(503, 'Oportunidades temporariamente indisponíveis.')
   const now = Math.floor(Date.now() / 1000)
@@ -50,6 +53,7 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
   const id = event.pathParameters?.opportunityId
   if (!id && event.httpMethod === 'GET') {
     const mine = event.queryStringParameters?.mine === 'true'
+    const pending = admin && event.queryStringParameters?.pending === 'true'
     const rows: Opportunity[] = []
     let cursor: Item | undefined
     do {
@@ -57,7 +61,7 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
         TableName: table, IndexName: mine ? 'OpportunitiesByOwner' : 'OpportunitiesByStatus',
         KeyConditionExpression: mine ? 'personalId = :owner' : '#status = :active AND expiresAt > :now',
         ExpressionAttributeNames: mine ? undefined : { '#status': 'status' },
-        ExpressionAttributeValues: mine ? { ':owner': { S: owner } } : { ':active': { S: 'ACTIVE' }, ':now': { N: String(now) } },
+        ExpressionAttributeValues: mine ? { ':owner': { S: owner } } : { ':active': { S: pending ? 'PENDING' : 'ACTIVE' }, ':now': { N: String(pending ? 0 : now) } },
         ExclusiveStartKey: cursor, ScanIndexForward: false,
       }))
       rows.push(...(page.Items ?? []).map(fromItem))
@@ -72,7 +76,7 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
         const page = await db.send(new BatchGetItemCommand({ RequestItems: { [table]: { Keys: keys, ConsistentRead: true } } }))
         for (const item of page.Responses?.[table] ?? []) {
           const value = fromItem(item)
-          if (mine ? value.personalId === owner : opportunityIsActive(value.status, value.expiresAt, Math.floor(Date.now() / 1000))) current.push(value)
+          if (pending ? value.status === 'PENDING' : mine ? value.personalId === owner : opportunityIsActive(value.status, value.expiresAt, Math.floor(Date.now() / 1000))) current.push(value)
         }
         keys = (page.UnprocessedKeys?.[table]?.Keys ?? []) as typeof keys
       }
@@ -80,15 +84,16 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
     }
     const responseNow = Math.floor(Date.now() / 1000)
     return result(200, { opportunities: current
-      .filter(v => mine || opportunityIsActive(v.status, v.expiresAt, responseNow))
+      .filter(v => pending || mine || opportunityIsActive(v.status, v.expiresAt, responseNow))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(v => present(v, owner, responseNow)) })
+      .map(v => present(v, admin ? '@admin' : owner, responseNow)) })
   }
   if (!id && event.httpMethod === 'POST') {
     const fields = await validatedFields(data)
     if (!fields) return fail(400, 'Confira os campos obrigatórios, cidade, horários e o valor da hora-aula, se informado.')
     const value: Opportunity = { ...fields, opportunityId: randomUUID(), personalId: owner,
-      status: 'ACTIVE', createdAt: stamp, updatedAt: stamp, expiresAt: now + opportunityLifetimeSeconds }
+      status: 'PENDING', createdAt: stamp, updatedAt: stamp, expiresAt: now + opportunityLifetimeSeconds,
+      ...(beta && typeof data?.sourceText === 'string' ? { sourceText: data.sourceText.slice(0, 4000) } : {}) }
     await db.send(new PutItemCommand({ TableName: table, Item: toItem(value), ConditionExpression: 'attribute_not_exists(opportunityId)' }))
     return result(201, { opportunity: present(value, owner, now) })
   }
@@ -96,28 +101,32 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
   const item = (await db.send(new GetItemCommand({ TableName: table, Key: { opportunityId: { S: id } }, ConsistentRead: true }))).Item
   if (!item) return fail(404, 'Oportunidade não encontrada.')
   const previous = fromItem(item)
-  if (previous.personalId !== owner) return fail(403, 'Somente o autor pode alterar esta divulgação.')
+  if (!admin && previous.personalId !== owner) return fail(403, 'Somente o autor pode alterar esta divulgação.')
   let value: Opportunity = { ...previous, updatedAt: stamp }
-  if (event.httpMethod === 'PUT') {
-    if (!opportunityIsActive(previous.status, previous.expiresAt, now)) return fail(409, 'Republique a oportunidade para editá-la.')
+  if (admin) {
+    if (event.httpMethod !== 'PUT' || previous.status !== 'PENDING' || (data?.decision !== 'approve' && data?.decision !== 'reject')) return fail(409, 'Revisão inválida.')
+    value.status = data.decision === 'approve' ? 'ACTIVE' : 'REJECTED'
+    if (value.status === 'ACTIVE') { value.createdAt = stamp; value.expiresAt = now + opportunityLifetimeSeconds }
+  } else if (event.httpMethod === 'PUT') {
+    if (previous.status !== 'PENDING' && !opportunityIsActive(previous.status, previous.expiresAt, now)) return fail(409, 'Republique a oportunidade para editá-la.')
     const fields = await validatedFields(data)
     if (!fields) return fail(400, 'Confira os dados da oportunidade.')
-    value = { ...value, ...fields }
+    value = { ...value, ...fields, status: 'PENDING' }
   } else if (event.httpMethod === 'DELETE') {
     value.status = 'CLOSED'
   } else if (event.httpMethod === 'POST' && event.resource.endsWith('/republish')) {
-    if (opportunityIsActive(previous.status, previous.expiresAt, now)) return fail(409, 'A oportunidade ainda está ativa.')
-    value.status = 'ACTIVE'
+    if (previous.status === 'PENDING' || opportunityIsActive(previous.status, previous.expiresAt, now)) return fail(409, 'A oportunidade está ativa ou aguardando aprovação.')
+    value.status = 'PENDING'
     value.createdAt = stamp
     value.expiresAt = now + opportunityLifetimeSeconds
   } else return fail(405, 'Operação não permitida.')
   try {
     await db.send(new PutItemCommand({ TableName: table, Item: toItem(value),
       ConditionExpression: 'personalId = :owner AND updatedAt = :previous',
-      ExpressionAttributeValues: { ':owner': { S: owner }, ':previous': { S: previous.updatedAt } } }))
+      ExpressionAttributeValues: { ':owner': { S: previous.personalId }, ':previous': { S: previous.updatedAt } } }))
   } catch (error) {
     if (error instanceof ConditionalCheckFailedException) return fail(409, 'A divulgação foi alterada. Atualize a lista.')
     throw error
   }
-  return result(200, { opportunity: present(value, owner, now) })
+  return result(200, { opportunity: present(value, admin ? '@admin' : owner, now) })
 }

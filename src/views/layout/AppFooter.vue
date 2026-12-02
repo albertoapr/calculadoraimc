@@ -59,6 +59,8 @@ async function shareFitpeso() {
       <span class="header-auth-divider" aria-hidden="true" style="margin: 0 8px">|</span>
       <a href="/sobre" class="box-contact-link" @click.prevent="viewMode = 'about'">Sobre</a>
       <span class="header-auth-divider" aria-hidden="true" style="margin: 0 8px">|</span>
+      <RouterLink to="/oportunidades" class="box-contact-link">Oportunidades</RouterLink>
+      <span class="header-auth-divider" aria-hidden="true" style="margin: 0 8px">|</span>
       <a href="/avaliacao" class="box-contact-link" @click.prevent="viewMode = 'assessment'">Avaliação</a>
       <span class="header-auth-divider" aria-hidden="true" style="margin: 0 8px">|</span>
       <a :href="LEGAL_DOCUMENTS.terms" class="box-contact-link" target="_blank" rel="noopener noreferrer">Termos</a>

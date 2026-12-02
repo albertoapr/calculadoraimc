@@ -123,8 +123,10 @@ const {
       <TrainerHomeView v-if="viewMode === 'home' && !result && isRootHome && trainerSignedInId && activeRole === 'PERSONAL'" />
       <HomeView v-else-if="viewMode === 'home' && !result && isRootHome" />
       <WorkOpportunitiesView
-        v-if="trainerSignedInId && activeRole === 'PERSONAL' && (viewMode === 'work-opportunities' || viewMode === 'publish-opportunity')"
-        :key="trainerSignedInId"
+        v-if="viewMode === 'work-opportunities' || (trainerSignedInId && activeRole === 'PERSONAL' && viewMode === 'publish-opportunity')"
+        :key="activeRole + ':' + trainerSignedInId"
+        :signed-in="Boolean(trainerSignedInId && activeRole === 'PERSONAL')"
+        :admin="Boolean(customerIsAdmin && activeRole === 'ADMIN')"
         :publish="viewMode === 'publish-opportunity'"
       />
 

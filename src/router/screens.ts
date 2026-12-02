@@ -20,7 +20,7 @@ export const screenRoutes: Array<{
   { path: '/solicitar-treinamento/profissionais', screen: 'select-trainers', access: 'public' },
   { path: '/minhas-solicitacoes', screen: 'customer-requests', access: 'customer' },
   { path: '/solicitacoes-recebidas', screen: 'trainer-requests', access: 'trainer' },
-  { path: '/oportunidades', screen: 'work-opportunities', access: 'trainer' },
+  { path: '/oportunidades', screen: 'work-opportunities', access: 'public' },
   { path: '/oportunidades/divulgar', screen: 'publish-opportunity', access: 'trainer' },
   { path: '/meu-cadastro', screen: 'my-profile', access: 'account' },
   { path: '/meus-perfis', screen: 'person-profiles', access: 'public' },

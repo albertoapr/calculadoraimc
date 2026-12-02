@@ -4296,11 +4296,30 @@ async function handleCities(event: Parameters<APIGatewayProxyHandler>[0], admini
 export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: corsHeaders, body: '' }
   if (event.resource === '/api/work-opportunities' || event.resource === '/api/work-opportunities/{opportunityId}' || event.resource === '/api/work-opportunities/{opportunityId}/republish') {
-    const auth = await getTrainerSession(event)
-    if ('error' in auth && auth.error) return auth.error
-    if (!auth.profile) return response(401, { error: 'Entre como personal para continuar.' })
     try {
-      const result = await handleWorkOpportunities(event, auth.profile.trainerId, parseBody(event))
+      const data = parseBody(event)
+      const admin = event.queryStringParameters?.pending === 'true' || event.queryStringParameters?.review === 'true'
+      let owner = ''
+      let beta = false
+      if (admin) {
+        const auth = await authenticateAdmin(event)
+        if ('error' in auth) return auth.error
+      } else if (event.resource === '/api/work-opportunities' && event.httpMethod === 'POST' && event.queryStringParameters?.source === 'beta') {
+        if (!trainerVerificationSecretMatches(event)) return response(403, { error: 'Acesso não autorizado.' })
+        const phone = normalizePhone(data?.senderWhatsapp)
+        const trainer = phone ? await findVerifiedTrainerForCustomerLogin(phone) : null
+        if (!trainer) return response(403, { error: 'Personal não cadastrado ou WhatsApp não confirmado.' })
+        owner = trainer.trainerId
+        beta = true
+      } else {
+        const publicList = event.resource === '/api/work-opportunities' && event.httpMethod === 'GET' && event.queryStringParameters?.mine !== 'true'
+        const auth = await getTrainerSession(event)
+        if (!publicList && auth.error) return auth.error
+        owner = auth.profile?.trainerId ?? ''
+        if (!publicList && !owner) return response(401, { error: 'Entre como personal para continuar.' })
+      }
+      if (admin && !((event.httpMethod === 'GET' && event.resource === '/api/work-opportunities' && event.queryStringParameters?.pending === 'true' && event.queryStringParameters?.mine !== 'true') || (event.httpMethod === 'PUT' && event.resource === '/api/work-opportunities/{opportunityId}' && event.queryStringParameters?.review === 'true'))) return response(405, { error: 'Operação administrativa inválida.' })
+      const result = await handleWorkOpportunities(event, owner, data, admin, beta)
       return response(result.status, result.body)
     } catch (error) {
       console.error('[work-opportunities]', { errorClass: error instanceof Error ? error.name : typeof error })
