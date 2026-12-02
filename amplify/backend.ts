@@ -322,7 +322,7 @@ lambdaRole.addManagedPolicy(accountReviewPolicy)
 const workOpportunityPolicy = new iam.ManagedPolicy(lambdaPolicyStack, 'FitpesoWorkOpportunityAccess')
 lambdaRole.addManagedPolicy(workOpportunityPolicy)
 workOpportunityPolicy.addStatements(new iam.PolicyStatement({
-  actions: ['dynamodb:GetItem', 'dynamodb:PutItem'],
+  actions: ['dynamodb:GetItem', 'dynamodb:BatchGetItem', 'dynamodb:PutItem'],
   resources: [workOpportunities.tableArn],
 }))
 workOpportunityPolicy.addStatements(new iam.PolicyStatement({

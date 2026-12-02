@@ -6215,6 +6215,418 @@
           }
         }
       }
+    },
+    "/api/work-opportunities": {
+      "get": {
+        "operationId": "listWorkOpportunities",
+        "summary": "Listar oportunidades ativas ou próprias",
+        "tags": [
+          "Oportunidades de trabalho"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão de personal inválida"
+          },
+          "403": {
+            "description": "Operação não autorizada"
+          },
+          "409": {
+            "description": "Conflito de estado"
+          },
+          "503": {
+            "description": "Serviço temporariamente indisponível"
+          }
+        },
+        "parameters": [
+          {
+            "name": "mine",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createWorkOpportunity",
+        "summary": "Publicar oportunidade por sete dias",
+        "tags": [
+          "Oportunidades de trabalho"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão de personal inválida"
+          },
+          "403": {
+            "description": "Operação não autorizada"
+          },
+          "409": {
+            "description": "Conflito de estado"
+          },
+          "503": {
+            "description": "Serviço temporariamente indisponível"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "publicationType": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "contact"
+                    ]
+                  },
+                  "companyName": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "modalities": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1
+                  },
+                  "contact": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "cityId": {
+                    "type": "string"
+                  },
+                  "neighborhood": {
+                    "type": "string"
+                  },
+                  "vacancyTypes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "Professor",
+                        "Estagiário"
+                      ]
+                    }
+                  },
+                  "weekDays": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "startTime": {
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}$"
+                  },
+                  "endTime": {
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}$"
+                  },
+                  "hourlyRateCents": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "benefits": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "publicationType",
+                  "companyName",
+                  "modalities",
+                  "contact"
+                ],
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "publicationType": {
+                          "const": "full"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "cityId",
+                        "neighborhood",
+                        "vacancyTypes",
+                        "weekDays",
+                        "startTime",
+                        "endTime",
+                        "hourlyRateCents",
+                        "benefits"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/work-opportunities/{opportunityId}": {
+      "parameters": [
+        {
+          "name": "opportunityId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "updateWorkOpportunity",
+        "summary": "Editar oportunidade ativa sem renovar validade",
+        "tags": [
+          "Oportunidades de trabalho"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão de personal inválida"
+          },
+          "403": {
+            "description": "Operação não autorizada"
+          },
+          "409": {
+            "description": "Conflito de estado"
+          },
+          "503": {
+            "description": "Serviço temporariamente indisponível"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "publicationType": {
+                    "type": "string",
+                    "enum": [
+                      "full",
+                      "contact"
+                    ]
+                  },
+                  "companyName": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "modalities": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1
+                  },
+                  "contact": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "cityId": {
+                    "type": "string"
+                  },
+                  "neighborhood": {
+                    "type": "string"
+                  },
+                  "vacancyTypes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "Professor",
+                        "Estagiário"
+                      ]
+                    }
+                  },
+                  "weekDays": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "startTime": {
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}$"
+                  },
+                  "endTime": {
+                    "type": "string",
+                    "pattern": "^\\d{2}:\\d{2}$"
+                  },
+                  "hourlyRateCents": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "benefits": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "publicationType",
+                  "companyName",
+                  "modalities",
+                  "contact"
+                ],
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "publicationType": {
+                          "const": "full"
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "cityId",
+                        "neighborhood",
+                        "vacancyTypes",
+                        "weekDays",
+                        "startTime",
+                        "endTime",
+                        "hourlyRateCents",
+                        "benefits"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "closeWorkOpportunity",
+        "summary": "Encerrar a própria oportunidade",
+        "tags": [
+          "Oportunidades de trabalho"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão de personal inválida"
+          },
+          "403": {
+            "description": "Operação não autorizada"
+          },
+          "409": {
+            "description": "Conflito de estado"
+          },
+          "503": {
+            "description": "Serviço temporariamente indisponível"
+          }
+        }
+      }
+    },
+    "/api/work-opportunities/{opportunityId}/republish": {
+      "parameters": [
+        {
+          "name": "opportunityId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "republishWorkOpportunity",
+        "summary": "Republicar oportunidade encerrada ou expirada",
+        "tags": [
+          "Oportunidades de trabalho"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída"
+          },
+          "400": {
+            "description": "Dados inválidos"
+          },
+          "401": {
+            "description": "Sessão de personal inválida"
+          },
+          "403": {
+            "description": "Operação não autorizada"
+          },
+          "409": {
+            "description": "Conflito de estado"
+          },
+          "503": {
+            "description": "Serviço temporariamente indisponível"
+          }
+        }
+      }
     }
   },
   "components": {

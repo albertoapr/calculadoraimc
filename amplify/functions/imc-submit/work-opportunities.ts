@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { ConditionalCheckFailedException, DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, type AttributeValue } from '@aws-sdk/client-dynamodb'
+import { BatchGetItemCommand, ConditionalCheckFailedException, DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, type AttributeValue } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { getCities } from './cities'
 import { opportunityIsActive, opportunityLifetimeSeconds, parseOpportunity, type OpportunityFields } from './work-opportunity-validation'
@@ -65,13 +65,24 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
     } while (cursor)
     // GSI é eventualmente consistente: confirma estado atual antes de divulgar contatos.
     const current = []
-    for (const row of rows) {
-      const item = (await db.send(new GetItemCommand({ TableName: table, Key: { opportunityId: { S: row.opportunityId } }, ConsistentRead: true }))).Item
-      if (!item) continue
-      const value = fromItem(item)
-      if (mine ? value.personalId === owner : opportunityIsActive(value.status, value.expiresAt, Math.floor(Date.now() / 1000))) current.push(value)
+    for (let offset = 0; offset < rows.length; offset += 100) {
+      let keys = rows.slice(offset, offset + 100).map(row => ({ opportunityId: { S: row.opportunityId } }))
+      for (let attempt = 0; keys.length && attempt < 5; attempt++) {
+        if (attempt) await new Promise(resolve => setTimeout(resolve, 50 * 2 ** attempt))
+        const page = await db.send(new BatchGetItemCommand({ RequestItems: { [table]: { Keys: keys, ConsistentRead: true } } }))
+        for (const item of page.Responses?.[table] ?? []) {
+          const value = fromItem(item)
+          if (mine ? value.personalId === owner : opportunityIsActive(value.status, value.expiresAt, Math.floor(Date.now() / 1000))) current.push(value)
+        }
+        keys = (page.UnprocessedKeys?.[table]?.Keys ?? []) as typeof keys
+      }
+      if (keys.length) throw new Error('OPPORTUNITIES_READ_INCOMPLETE')
     }
-    return result(200, { opportunities: current.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(v => present(v, owner, Math.floor(Date.now() / 1000))) })
+    const responseNow = Math.floor(Date.now() / 1000)
+    return result(200, { opportunities: current
+      .filter(v => mine || opportunityIsActive(v.status, v.expiresAt, responseNow))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(v => present(v, owner, responseNow)) })
   }
   if (!id && event.httpMethod === 'POST') {
     const fields = await validatedFields(data)
