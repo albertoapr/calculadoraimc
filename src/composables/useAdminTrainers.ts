@@ -4,6 +4,7 @@ import {
   listAdminTrainers,
   updateAdminTrainer,
   reviewTrainerQualification,
+  confirmAdminTrainerWhatsApp,
 } from '../services/adminTrainersService'
 import type { AdminTrainer } from '../types/domain'
 import { listAcademies, type Academy } from '../services/academiesService'
@@ -271,6 +272,33 @@ export function useAdminTrainers(options: {
     }
   }
 
+  async function confirmSelectedTrainerWhatsApp() {
+    const trainer = selectedAdminTrainer.value
+    if (!options.isAdmin.value || adminTrainerBusy.value || !trainer?.active || trainer.whatsappVerified) return
+    const token = options.getToken()
+    if (!token) {
+      adminTrainersStatus.value = 'Entre novamente como administrador.'
+      return
+    }
+    if (adminTrainerForm.whatsapp.trim() !== trainer.whatsapp.trim()) {
+      adminTrainersStatus.value = 'Salve o número do WhatsApp antes de confirmá-lo.'
+      return
+    }
+    if (!window.confirm(`Você conferiu que o WhatsApp ${trainer.whatsapp} pertence a ${trainer.name}? Confirme apenas após verificar o contato. Alterações não salvas no formulário serão descartadas.`)) return
+    adminTrainerBusy.value = true
+    try {
+      await confirmAdminTrainerWhatsApp(token, trainer.trainerId, trainer.whatsapp)
+      await loadAdminTrainers()
+      adminTrainersStatus.value = selectedAdminTrainer.value?.whatsappVerified
+        ? 'WhatsApp confirmado pelo administrador.'
+        : 'Confirmação registrada. Atualize a lista para conferir a situação.'
+    } catch (error) {
+      adminTrainersStatus.value = error instanceof Error ? error.message : 'Não foi possível confirmar o WhatsApp.'
+    } finally {
+      adminTrainerBusy.value = false
+    }
+  }
+
   async function reviewSelectedTrainer(decision: 'APPROVED' | 'REJECTED' | 'PENDING_REVIEW') {
     const trainer = selectedAdminTrainer.value
     if (!options.isAdmin.value || adminTrainerBusy.value || !trainer) return
@@ -336,6 +364,7 @@ export function useAdminTrainers(options: {
     selectedAdminTrainerId,
     selectedAdminTrainer,
     reviewSelectedTrainer,
+    confirmSelectedTrainerWhatsApp,
     adminTrainerFormVisible,
     adminTrainersStatus,
     adminTrainersLoading,

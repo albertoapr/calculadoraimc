@@ -41,3 +41,12 @@ export async function reviewTrainerQualification(token: string, trainerId: strin
   const response = await requestApi<{ updated?: boolean; error?: string }>(`/api/admin/trainers/${encodeURIComponent(trainerId)}/qualification`, { method: 'PUT', token, body: { cref, decision } })
   if (!response.ok || !response.body.updated) throw apiError(response, 'Não foi possível registrar a análise.')
 }
+
+export async function confirmAdminTrainerWhatsApp(token: string, trainerId: string, whatsapp: string) {
+  const response = await requestApi<{ updated?: boolean; error?: string }>(
+    `/api/admin/trainers/${encodeURIComponent(trainerId)}/whatsapp-verification`,
+    { method: 'PUT', token, body: { whatsapp } },
+  )
+  if (!response.ok || !response.body.updated)
+    throw apiError(response, 'Não foi possível confirmar o WhatsApp.')
+}

@@ -79,6 +79,14 @@ test('gestão de profissionais reúne busca, cadastro, edição e desativação'
       })
       return Response.json({ registered: true, trainerId: 'trainer-3' }, { status: 201 })
     }
+    if (url.endsWith('/api/admin/trainers/trainer-3/whatsapp-verification') && init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>
+      writes.push({ method: 'PUT', path: url, body })
+      const trainer = trainers.find((item) => item.trainerId === 'trainer-3')!
+      assert.equal(body.whatsapp, trainer.whatsapp)
+      trainer.whatsappVerified = true
+      return Response.json({ updated: true })
+    }
     if (url.includes('/api/admin/trainers/') && init?.method === 'PUT') {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>
       writes.push({ method: 'PUT', path: url, body })
@@ -90,8 +98,10 @@ test('gestão de profissionais reúne busca, cadastro, edição e desativação'
   }) as typeof fetch
 
   try {
+    dom.window.confirm = () => true
+    const isAdmin = ref(true)
     const manager = useAdminTrainers({
-      isAdmin: ref(true),
+      isAdmin,
       getToken: () => 'admin-session',
       onOpen() {},
     })
@@ -125,9 +135,21 @@ test('gestão de profissionais reúne busca, cadastro, edição e desativação'
     assert.equal(writes[0].body.dateOfBirth, '1992-05-10')
     assert.equal(manager.selectedAdminTrainerId.value, 'trainer-3')
 
+    manager.adminTrainerForm.whatsapp = '21911111111'
+    await manager.confirmSelectedTrainerWhatsApp()
+    assert.equal(writes.length, 1)
+    manager.adminTrainerForm.whatsapp = '21777777777'
+    isAdmin.value = false
+    await manager.confirmSelectedTrainerWhatsApp()
+    assert.equal(writes.length, 1)
+    isAdmin.value = true
+    await manager.confirmSelectedTrainerWhatsApp()
+    assert.match(writes[1].path, /trainer-3\/whatsapp-verification$/)
+    assert.equal(writes[1].body.whatsapp, '21777777777')
+    assert.equal(manager.selectedAdminTrainer.value?.whatsappVerified, true)
     await manager.deactivateAdminTrainer()
-    assert.equal(writes[1].method, 'PUT')
-    assert.equal(writes[1].body.active, false)
+    assert.equal(writes[2].method, 'PUT')
+    assert.equal(writes[2].body.active, false)
     assert.equal(manager.adminTrainerForm.active, false)
     assert.match(manager.adminTrainersStatus.value, /desativado/i)
   } finally {

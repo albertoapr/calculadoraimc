@@ -28,6 +28,7 @@ const {
   deactivateAdminTrainer,
   selectedAdminTrainer,
   reviewSelectedTrainer,
+  confirmSelectedTrainerWhatsApp,
   goHome,
 } = useFitpesoContext()
 const cityOptions = computed(() => {
@@ -143,6 +144,20 @@ const cityOptions = computed(() => {
           maxlength="20"
           placeholder="(21) 99999-9999"
         />
+        <template v-if="selectedAdminTrainer">
+          <small v-if="adminTrainerForm.whatsapp.trim() !== selectedAdminTrainer.whatsapp.trim()">Salve o novo número antes de confirmar.</small>
+          <small v-else>{{ selectedAdminTrainer.whatsappVerified ? 'WhatsApp confirmado' : 'WhatsApp pendente de confirmação' }}</small>
+          <button
+            v-if="!selectedAdminTrainer.whatsappVerified"
+            type="button"
+            class="secondary-button"
+            :disabled="adminTrainerBusy || adminTrainersLoading || !selectedAdminTrainer.active || !selectedAdminTrainer.whatsapp || adminTrainerForm.whatsapp.trim() !== selectedAdminTrainer.whatsapp.trim()"
+            @click="confirmSelectedTrainerWhatsApp"
+          >
+            Confirmar WhatsApp
+          </button>
+          <small v-if="!selectedAdminTrainer.active && !selectedAdminTrainer.whatsappVerified">Ative o cadastro antes de confirmar o contato.</small>
+        </template>
       </label>
       <label class="field">
         <span class="field-label">E-mail</span>
