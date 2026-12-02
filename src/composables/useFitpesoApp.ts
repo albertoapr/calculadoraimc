@@ -130,7 +130,7 @@ export function useFitpesoApp() {
       profileChoiceRequired.value = false
       if (hasPendingTrainingLogin()) {
         if (role === 'CLIENTE') await returnToRequestFormAfterLogin()
-        else goHome(true)
+        else navigateHome(true)
       } else {
         goHome()
       }
@@ -1051,7 +1051,11 @@ export function useFitpesoApp() {
     )
   }
 
-  function goHome(ignoreRedirect = false) {
+  function goHome() {
+    navigateHome()
+  }
+
+  function navigateHome(ignoreRedirect = false) {
     trainingDraft.awaitingLogin = false
     if (personAccount.value && !selectableProfiles.value.length && !customerSignedInName.value && !trainerSignedInId.value) {
       void router.replace('/meus-perfis')
@@ -1158,7 +1162,7 @@ export function useFitpesoApp() {
     // Keep the intent through profile selection; only a customer can submit.
     if (profileChoiceRequired.value) return
     if (!customerSignedInName.value || activeRole.value !== 'CLIENTE') {
-      goHome(true)
+      navigateHome(true)
       return
     }
     // Restore the review before hiding login, to avoid the state watcher navigating home.

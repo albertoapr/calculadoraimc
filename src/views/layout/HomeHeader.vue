@@ -2,8 +2,6 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 const {
-  viewMode,
-  isRootHome,
   goHome,
   customerSignedInName,
   personAccount,
