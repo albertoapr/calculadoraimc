@@ -2,7 +2,7 @@
 import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 const {
-  goHome,
+  goHomeIgnoringRedirect,
   customerSignedInName,
   personAccount,
   openPersonProfiles,
@@ -60,7 +60,7 @@ onBeforeUnmount(() => {
       type="button"
       class="fitpeso-home-brand fitpeso-home-brand-link"
       aria-label="FitPeso — voltar para a tela inicial"
-      @click="goHome"
+      @click="goHomeIgnoringRedirect()"
     >
       <div class="fitpeso-home-brand-main">
         <svg class="dumbbell-icon" viewBox="0 0 40 40" aria-hidden="true">
@@ -140,6 +140,8 @@ onBeforeUnmount(() => {
             >
               Solicitações
             </button>
+            <button v-if="trainerSignedInId && activeRole === 'PERSONAL'" type="button" @click="$router.push('/oportunidades')">Oportunidades</button>
+            <button v-if="trainerSignedInId && activeRole === 'PERSONAL'" type="button" @click="$router.push('/oportunidades/divulgar')">Divulgar oportunidade</button>
             <button v-if="trainerSignedInId || customerSignedInName" type="button" @click="openMyProfile()">Meu cadastro</button>
             <button type="button" @click="openPersonProfiles()">Meus perfis / Adicionar perfil</button>
             <button v-if="selectableProfiles.length > 1" type="button" @click="openProfileChooser()">

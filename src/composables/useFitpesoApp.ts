@@ -1056,6 +1056,10 @@ export function useFitpesoApp() {
     navigateHome()
   }
 
+  function goHomeIgnoringRedirect() {
+    navigateHome(true)
+  }
+
   function navigateHome(ignoreRedirect = false) {
     trainingDraft.awaitingLogin = false
     if (personAccount.value && !selectableProfiles.value.length && !customerSignedInName.value && !trainerSignedInId.value) {
@@ -1627,6 +1631,7 @@ export function useFitpesoApp() {
     evaluationProgress,
     status,
     goHome,
+    goHomeIgnoringRedirect,
     openRequestForm,
     startTrainingRequestForPublicTrainer,
     returnToDraftSummary,

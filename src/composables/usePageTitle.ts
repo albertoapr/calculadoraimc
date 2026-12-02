@@ -11,6 +11,8 @@ export function usePageTitle(mode: Ref<string>) {
           'trainer-request': 'Solicitação de atendimento',
           'customer-requests': 'Minhas solicitações',
           'trainer-requests': 'Solicitações recebidas',
+          'work-opportunities': 'Oportunidades de trabalho',
+          'publish-opportunity': 'Divulgar oportunidade',
           'my-profile': 'Meu cadastro',
         }) as Record<string, string>
       )[mode.value] ?? '',

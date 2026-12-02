@@ -6,6 +6,8 @@ export type AppViewMode =
   | 'trainer-request'
   | 'customer-requests'
   | 'trainer-requests'
+  | 'work-opportunities'
+  | 'publish-opportunity'
   | 'my-profile'
   | 'person-profiles'
   | 'public-trainers'

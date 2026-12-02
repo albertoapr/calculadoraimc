@@ -5,7 +5,7 @@ const {
   customerRequests,
   customerRequestsStatus,
   changingRequestId,
-  goHome,
+  goHomeIgnoringRedirect,
   openCustomerRequests,
   changeRequestVisibility,
   acceptProposal,
@@ -141,6 +141,6 @@ const {
         <p v-else-if="proposal.status === 'ACCEPTED'">Proposta escolhida</p>
       </div>
     </article>
-    <button class="back-button" type="button" @click="goHome">Início</button>
+    <button class="back-button" type="button" @click="goHomeIgnoringRedirect()">Início</button>
   </section>
 </template>

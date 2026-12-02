@@ -10,7 +10,7 @@ import {
 } from '../../services/academiesService'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 
-const { goHome, activeCities, activeCitiesError, loadActiveCities } = useFitpesoContext()
+const { goHomeIgnoringRedirect, activeCities, activeCitiesError, loadActiveCities } = useFitpesoContext()
 const academies = ref<Academy[]>([])
 const loading = ref(false)
 const saving = ref(false)
@@ -169,7 +169,7 @@ onMounted(() => {
 <template>
   <section class="admin-academies" aria-labelledby="admin-academies-title">
     <h2 id="admin-academies-title" class="request-form-title">
-      <button class="title-back-button" type="button" aria-label="Voltar" @click="goHome">
+      <button class="title-back-button" type="button" aria-label="Voltar" @click="goHomeIgnoringRedirect()">
         &lt;
       </button>
       Academias

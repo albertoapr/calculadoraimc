@@ -87,3 +87,50 @@ Cadastro inicial básico sem papel obrigatório. WhatsApp confirmado e nome; e-m
 ## Cadastro inicial sem WhatsApp
 
 Inscrição por e-mail confirmado ou Google, sem exigir telefone. WhatsApp e nome são solicitados quando o usuário escolhe adicionar CLIENTE ou PERSONAL; se o número já estiver confirmado na mesma identidade, reutilizar. Não criar perfil automaticamente. Não mesclar titulares diferentes sem fluxo seguro de reconciliação.
+
+## 02/12/2026 — Planejamento técnico: modularização do backend AWS Lambda
+
+**Status:** planejado (pendente). **Prioridade:** alta.
+
+### Contexto e objetivo
+
+O deploy de develop após a inclusão de oportunidades de trabalho falhou porque as variáveis de ambiente da Lambda `imc-submit` atingiram 4.130 bytes, acima do limite de 4.096 bytes. O commit `7554028` compactou nove chaves, economizando 125 bytes estimados, sem alterar os recursos físicos do DynamoDB. A margem estimada de 91 bytes é insuficiente para expansão sustentável; confirmar a medida real e o deploy. Essa correção é paliativa, não substitui a modularização.
+
+### Arquitetura proposta
+
+| Lambda | Responsabilidade |
+|---|---|
+| `fitpeso-opportunities` | Oportunidades de trabalho |
+| `fitpeso-directory` | Personais, cidades e academias |
+| `fitpeso-assessment` | Avaliações corporais |
+| `fitpeso-training` | Solicitações, propostas e atendimentos |
+| `fitpeso-notifications` | Integrações Beta, WhatsApp e e-mail |
+| `fitpeso-accounts` | Cadastro, identidade e gerenciamento de perfis |
+| `fitpeso-auth` | Autenticação, sessões e validação de credenciais |
+| `fitpeso-admin` | Operações administrativas |
+
+A divisão acima é proposta inicial; ajustar as fronteiras após mapear dependências e transações. Extrair módulos compartilhados de autenticação, validação, acesso a dados e respostas HTTP, sem introduzir dependências circulares entre funções. Cada Lambda deve receber somente suas configurações e permissões IAM necessárias; manter segredos fora do código e dos logs.
+
+### Plano incremental
+
+| ID | Tarefa | Status |
+|---|---|---|
+| ARQ.1 | Inventariar endpoints, tabelas, índices, transações, segredos, permissões e dependências da Lambda atual; estabelecer baseline de testes e tamanho de ambiente | Pendente |
+| ARQ.2 | Extrair utilitários compartilhados, incluindo validação de sessões e autorização por perfil; criar testes de contrato e regressão | Pendente |
+| ARQ.3 | Migrar primeiro oportunidades de trabalho para Lambda dedicada, redirecionando as rotas existentes do API Gateway | Pendente |
+| ARQ.4 | Migrar diretório e avaliação corporal em incrementos independentes | Pendente |
+| ARQ.5 | Migrar solicitações, propostas, atendimentos e notificações, preservando atomicidade e idempotência | Pendente |
+| ARQ.6 | Migrar contas, autenticação e administração após revisão das dependências e controles de acesso | Pendente |
+| ARQ.7 | Validar build, testes, deploy, segurança, latência, custo, observabilidade e rollback em develop por incremento | Pendente |
+| ARQ.8 | Promover incrementos validados para main; remover rotas e configurações legadas somente após confirmar ausência de consumidores | Pendente |
+
+### Restrições e critérios de aceite
+
+- Criar branch de feature separada para cada incremento, homologar em develop e promover a main somente após validação.
+- Preservar URL, contratos HTTP/OpenAPI, códigos de resposta, frontend, comandos Beta, sessões, dados, identificadores e nomes físicos das tabelas. Não recriar ou excluir tabelas existentes; revisar templates CloudFormation e alterações de infraestrutura antes do deploy.
+- Preservar transações, verificações de perfil e propriedade, proteção de segredos e compatibilidade dos fluxos legados. Usar permissões IAM de menor privilégio por função.
+- Medir o tamanho das variáveis de ambiente por Lambda e instituir margem preventiva (meta proposta: abaixo de 3 KB por função); falhar na validação se exceder o limite permitido. Não registrar valores sensíveis.
+- Manter métricas e logs CloudWatch por domínio, alarmes de erros e latência, e estratégia de rollback por rota para a Lambda anterior enquanto necessário.
+- Confirmar testes unitários, de integração, contratos e regressão em develop, incluindo autenticação, autorização e fluxo completo de oportunidades, antes de alterar a produção.
+
+**Primeiro incremento recomendado:** `fitpeso-opportunities`. Nenhuma migração de Lambda foi executada nesta atualização do planejamento.

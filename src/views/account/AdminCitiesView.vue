@@ -3,7 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 import { listCities, saveCity, listCityRequests, reviewCityRequest, type City, type CityRequest } from '../../services/citiesService'
 
-const { goHome, loadActiveCities, loadPublicCities } = useFitpesoContext()
+const { goHomeIgnoringRedirect, loadActiveCities, loadPublicCities } = useFitpesoContext()
 const cities = ref<City[]>([])
 const requests = ref<CityRequest[]>([])
 const requestError = ref('')
@@ -111,7 +111,7 @@ onMounted(() => { void refresh(); void refreshRequests() })
 <template>
   <section aria-labelledby="admin-cities-title">
     <h2 id="admin-cities-title" class="request-form-title">
-      <button class="title-back-button" type="button" aria-label="Voltar" @click="goHome">&lt;</button>
+      <button class="title-back-button" type="button" aria-label="Voltar" @click="goHomeIgnoringRedirect()">&lt;</button>
       Cadastro de cidades
     </h2>
 

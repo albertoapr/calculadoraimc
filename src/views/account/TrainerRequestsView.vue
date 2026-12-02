@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useFitpesoContext } from '../../composables/fitpesoContext'
-const { trainerReceivedRequests, trainerRequestsStatus, goHome, openTrainerReceivedRequests } =
+const { trainerReceivedRequests, trainerRequestsStatus, goHomeIgnoringRedirect, openTrainerReceivedRequests } =
   useFitpesoContext()
 </script>
 
@@ -25,6 +25,6 @@ const { trainerReceivedRequests, trainerRequestsStatus, goHome, openTrainerRecei
         >Ver solicitação e enviar proposta</a
       >
     </article>
-    <button class="back-button" type="button" @click="goHome">Início</button>
+    <button class="back-button" type="button" @click="goHomeIgnoringRedirect()">Início</button>
   </section>
 </template>

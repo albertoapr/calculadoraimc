@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useFitpesoContext } from '../../composables/fitpesoContext'
-const { requestSent, goHome, openSentRequests } = useFitpesoContext()
+const { requestSent, goHomeIgnoringRedirect, openSentRequests } = useFitpesoContext()
 </script>
 
 <template>
-  <div v-if="requestSent" class="success-overlay" role="presentation" @click.self="goHome">
+  <div v-if="requestSent" class="success-overlay" role="presentation" @click.self="goHomeIgnoringRedirect()">
     <section
       class="success-dialog"
       role="dialog"

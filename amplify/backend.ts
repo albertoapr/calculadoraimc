@@ -39,6 +39,22 @@ const trainers = new dynamodb.Table(requestStack, 'FitpesoProfessionals', {
   billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
   removalPolicy: RemovalPolicy.RETAIN,
 })
+const workOpportunities = new dynamodb.Table(requestStack, 'FitpesoWorkOpportunities', {
+  partitionKey: { name: 'opportunityId', type: dynamodb.AttributeType.STRING },
+  billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+  removalPolicy: RemovalPolicy.RETAIN,
+})
+workOpportunities.addGlobalSecondaryIndex({
+  indexName: 'OpportunitiesByStatus',
+  partitionKey: { name: 'status', type: dynamodb.AttributeType.STRING },
+  sortKey: { name: 'expiresAt', type: dynamodb.AttributeType.NUMBER },
+})
+workOpportunities.addGlobalSecondaryIndex({
+  indexName: 'OpportunitiesByOwner',
+  partitionKey: { name: 'personalId', type: dynamodb.AttributeType.STRING },
+  sortKey: { name: 'createdAt', type: dynamodb.AttributeType.STRING },
+})
+backend.imcSubmit.addEnvironment('T_OPP', workOpportunities.tableName)
 const cities = new dynamodb.Table(requestStack, 'FitpesoCities', {
   partitionKey: { name: 'cityId', type: dynamodb.AttributeType.STRING },
   billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
@@ -204,15 +220,15 @@ backend.imcSubmit.resources.lambda.addToRolePolicy(new iam.PolicyStatement({
 backend.imcSubmit.addEnvironment('IMC_REQUESTS_TABLE', requestCodes.tableName)
 backend.imcSubmit.addEnvironment('TRAINERS_TABLE', trainers.tableName)
 backend.imcSubmit.addEnvironment('CITIES_TABLE', cities.tableName)
-backend.imcSubmit.addEnvironment('CITY_REQUESTS_TABLE', cityRequests.tableName)
+backend.imcSubmit.addEnvironment('T_CITY_REQ', cityRequests.tableName)
 backend.imcSubmit.addEnvironment('ACADEMIES_TABLE', academies.tableName)
-backend.imcSubmit.addEnvironment('TRAINER_ACADEMIES_TABLE', trainerAcademies.tableName)
-backend.imcSubmit.addEnvironment('TRAINER_CITIES_TABLE', trainerCities.tableName)
-backend.imcSubmit.addEnvironment('TRAINER_SLUGS_TABLE', trainerSlugs.tableName)
-backend.imcSubmit.addEnvironment('FITPESO_USER_REQUESTS_TABLE', fitpesoRequests.tableName)
-backend.imcSubmit.addEnvironment('FITPESO_PROPOSALS_TABLE', fitpesoProposals.tableName)
-backend.imcSubmit.addEnvironment('FITPESO_ATENDIMENTOS_TABLE', fitpesoAtendimentos.tableName)
-backend.imcSubmit.addEnvironment('FITPESO_REQUEST_LOCKS_TABLE', requestLocks.tableName)
+backend.imcSubmit.addEnvironment('T_TRAINER_ACAD', trainerAcademies.tableName)
+backend.imcSubmit.addEnvironment('T_TRAINER_CITY', trainerCities.tableName)
+backend.imcSubmit.addEnvironment('T_TRAINER_SLUG', trainerSlugs.tableName)
+backend.imcSubmit.addEnvironment('T_REQ', fitpesoRequests.tableName)
+backend.imcSubmit.addEnvironment('T_PROP', fitpesoProposals.tableName)
+backend.imcSubmit.addEnvironment('T_SERVICE', fitpesoAtendimentos.tableName)
+backend.imcSubmit.addEnvironment('T_LOCK', requestLocks.tableName)
 backend.imcSubmit.addEnvironment('FITPESO_CUSTOMERS_TABLE', customers.tableName)
 backend.imcSubmit.addEnvironment('GOOGLE_OAUTH_CLIENT_ID', '250783469314-bg81qekefpf8rtunb0bppq7uitr5rv2l.apps.googleusercontent.com')
 backend.imcSubmit.addEnvironment('BETA_EMAIL_ADDRESS', 'betasolucoesia@gmail.com')
@@ -303,6 +319,16 @@ lambdaRole.addManagedPolicy(identityDataPolicy)
 lambdaRole.addManagedPolicy(profileDataPolicy)
 lambdaRole.addManagedPolicy(bannerDataPolicy)
 lambdaRole.addManagedPolicy(accountReviewPolicy)
+const workOpportunityPolicy = new iam.ManagedPolicy(lambdaPolicyStack, 'FitpesoWorkOpportunityAccess')
+lambdaRole.addManagedPolicy(workOpportunityPolicy)
+workOpportunityPolicy.addStatements(new iam.PolicyStatement({
+  actions: ['dynamodb:GetItem', 'dynamodb:BatchGetItem', 'dynamodb:PutItem'],
+  resources: [workOpportunities.tableArn],
+}))
+workOpportunityPolicy.addStatements(new iam.PolicyStatement({
+  actions: ['dynamodb:Query'],
+  resources: [`${workOpportunities.tableArn}/index/OpportunitiesByStatus`, `${workOpportunities.tableArn}/index/OpportunitiesByOwner`],
+}))
 
 trainerBanners.grantReadWrite(bannerDataPolicy)
 profilePhotos.grantReadWrite(bannerDataPolicy)
@@ -418,6 +444,13 @@ adminTrainerResource.addResource('qualification').addMethod('PUT', lambdaIntegra
 adminTrainerResource.addResource('whatsapp-verification').addMethod('PUT', lambdaIntegration())
 const personalResource = apiResource.addResource('personal')
 personalResource.addResource('listar').addMethod('GET', lambdaIntegration())
+const workOpportunitiesResource = apiResource.addResource('work-opportunities')
+workOpportunitiesResource.addMethod('GET', lambdaIntegration())
+workOpportunitiesResource.addMethod('POST', lambdaIntegration())
+const workOpportunityItem = workOpportunitiesResource.addResource('{opportunityId}')
+workOpportunityItem.addMethod('PUT', lambdaIntegration())
+workOpportunityItem.addMethod('DELETE', lambdaIntegration())
+workOpportunityItem.addResource('republish').addMethod('POST', lambdaIntegration())
 const trainersResource = apiResource.addResource('trainers')
 trainersResource.addResource('register').addMethod('POST', lambdaIntegration())
 trainersResource.addResource('verification-status').addMethod('POST', lambdaIntegration())

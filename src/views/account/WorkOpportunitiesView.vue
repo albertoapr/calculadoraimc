@@ -1,0 +1,247 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { listCities, type City } from '../../services/citiesService'
+import { changeWorkOpportunity, listWorkOpportunities, saveWorkOpportunity, type OpportunityDraft, type WorkOpportunity } from '../../services/workOpportunitiesService'
+
+const props = defineProps<{ publish: boolean }>()
+const router = useRouter()
+const days = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
+const types = ['Professor', 'Estagiário']
+const benefitOptions = ['Carteira assinada', 'Vale-transporte', 'Vale-alimentação', 'Vale-refeição', 'Plano de saúde']
+const empty = (): OpportunityDraft => ({
+  publicationType: 'full', companyName: '', modalities: [], contact: '', cityId: '',
+  neighborhood: '', vacancyTypes: [], weekDays: [], startTime: '', endTime: '',
+  hourlyRateCents: null, benefits: [], description: '',
+})
+const draft = ref(empty())
+const editingId = ref('')
+const modalityInput = ref('')
+const otherBenefits = ref('')
+const rate = ref<number | null>(null)
+const cities = ref<City[]>([])
+const entries = ref<WorkOpportunity[]>([])
+const mine = ref(false)
+const filterCity = ref('')
+const filterType = ref('')
+const filterModality = ref('')
+const busy = ref(false)
+const loading = ref(false)
+const error = ref('')
+const message = ref('')
+const now = ref(Math.floor(Date.now() / 1000))
+let timer: ReturnType<typeof setInterval> | undefined
+let generation = 0
+const normalize = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+const active = (v: WorkOpportunity) => v.status === 'ACTIVE' && v.expiresAt > now.value
+const filtered = computed(() => entries.value.filter(v => (mine.value || active(v)) &&
+  (!filterCity.value || v.cityId === filterCity.value) &&
+  (!filterType.value || v.vacancyTypes.includes(filterType.value)) &&
+  (!filterModality.value || v.modalities.some(m => normalize(m).includes(normalize(filterModality.value.trim()))))))
+const money = (cents: number | null) => cents === null ? '' : (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const remaining = (v: WorkOpportunity) => v.status === 'CLOSED' ? 'Encerrada' : !active(v) ? 'Expirada' :
+  'Expira em ' + Math.ceil((v.expiresAt - now.value) / 86400) + ' dia(s)'
+function reset() {
+  draft.value = empty()
+  editingId.value = ''
+  modalityInput.value = ''
+  otherBenefits.value = ''
+  rate.value = null
+}
+async function loadCities() {
+  try { cities.value = (await listCities('registration')).filter(c => c.active) }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : 'Não foi possível carregar cidades.' }
+}
+async function load() {
+  const version = ++generation
+  loading.value = true
+  error.value = ''
+  entries.value = []
+  try {
+    const values = await listWorkOpportunities(mine.value)
+    if (version === generation) entries.value = values
+  } catch (cause) {
+    if (version === generation) error.value = cause instanceof Error ? cause.message : 'Erro ao carregar.'
+  } finally { if (version === generation) loading.value = false }
+}
+function openNew() {
+  reset()
+  void router.push('/oportunidades/divulgar')
+}
+function edit(v: WorkOpportunity) {
+  draft.value = { ...empty(), ...v, modalities: [...v.modalities], vacancyTypes: [...v.vacancyTypes], weekDays: [...v.weekDays], benefits: v.benefits.filter(b => benefitOptions.includes(b)) }
+  modalityInput.value = v.modalities.join(', ')
+  otherBenefits.value = v.benefits.filter(b => !benefitOptions.includes(b)).join(', ')
+  rate.value = v.hourlyRateCents === null ? null : v.hourlyRateCents / 100
+  editingId.value = v.opportunityId
+  void router.push('/oportunidades/divulgar')
+}
+const split = (v: string) => [...new Set(v.split(',').map(s => s.trim()).filter(Boolean))]
+async function save() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  message.value = ''
+  try {
+    const body = { ...draft.value, modalities: split(modalityInput.value),
+      benefits: [...new Set([...draft.value.benefits, ...split(otherBenefits.value)])],
+      hourlyRateCents: rate.value === null ? null : Math.round(Number(rate.value) * 100) }
+    if (!body.modalities.length) throw new Error('Informe pelo menos uma modalidade.')
+    if (body.publicationType === 'full' && (!body.vacancyTypes.length || !body.weekDays.length)) throw new Error('Selecione o tipo de vaga e os dias da semana.')
+    await saveWorkOpportunity(body, editingId.value || undefined)
+    message.value = editingId.value ? 'Divulgação atualizada.' : 'Oportunidade publicada por sete dias.'
+    reset()
+    mine.value = true
+    await router.push('/oportunidades')
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'Erro ao salvar.' }
+  finally { busy.value = false }
+}
+async function change(v: WorkOpportunity, action: 'close' | 'republish') {
+  if (busy.value || (action === 'close' && !window.confirm('Encerrar esta oportunidade?'))) return
+  busy.value = true
+  error.value = ''
+  try {
+    const updated = await changeWorkOpportunity(v.opportunityId, action)
+    entries.value = entries.value.map(e => e.opportunityId === updated.opportunityId ? updated : e)
+    message.value = action === 'close' ? 'Oportunidade encerrada.' : 'Oportunidade republicada por sete dias.'
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'Erro ao alterar.' }
+  finally { busy.value = false }
+}
+function selectTab(value: boolean) {
+  filterCity.value = ''
+  filterType.value = ''
+  filterModality.value = ''
+  mine.value = value
+}
+function contactLink(contact: string) {
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) return 'mailto:' + contact
+  if (/^[+()\d .-]+$/.test(contact)) {
+    const digits = contact.replace(/\D/g, '')
+    if (digits.length === 10 || digits.length === 11) return 'https://wa.me/55' + digits
+    if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) return 'https://wa.me/' + digits
+  }
+  return ''
+}
+async function share(v: WorkOpportunity) {
+  const text = [v.companyName, v.city, v.neighborhood, v.vacancyTypes.join(' / '), v.modalities.join(', '),
+    v.weekDays.join(', '), v.startTime && v.endTime ? v.startTime + '–' + v.endTime : '',
+    money(v.hourlyRateCents), v.benefits.join(', '), v.description, 'Contato: ' + v.contact,
+    'Oportunidade FitPeso — válida até ' + new Date(v.expiresAt * 1000).toLocaleDateString('pt-BR')].filter(Boolean).join('\n')
+  try {
+    if (navigator.share) await navigator.share({ text })
+    else if (navigator.clipboard) { await navigator.clipboard.writeText(text); message.value = 'Oportunidade copiada.' }
+    else throw new Error('Compartilhamento indisponível neste navegador.')
+  } catch (cause) { if (!(cause instanceof Error && cause.name === 'AbortError')) error.value = 'Não foi possível compartilhar.' }
+}
+watch(() => props.publish, (value) => {
+  error.value = ''
+  if (value) ++generation
+  else { reset(); void load() }
+})
+watch(mine, () => { if (!props.publish) void load() })
+onMounted(() => {
+  void loadCities()
+  if (!props.publish) void load()
+  timer = setInterval(() => { now.value = Math.floor(Date.now() / 1000) }, 1000)
+})
+onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
+</script>
+
+<template>
+  <section class="opportunities">
+    <p v-if="error" class="status" role="alert">{{ error }}</p>
+    <p v-if="message" class="status" role="status">{{ message }}</p>
+    <form v-if="publish" class="opportunity-form" @submit.prevent="save">
+      <h2 v-if="editingId">Editar divulgação</h2>
+      <label>Tipo de divulgação
+        <select v-model="draft.publicationType">
+          <option value="full">Vaga completa</option>
+          <option value="contact">Apenas repassar contato</option>
+        </select>
+      </label>
+      <label>Nome da empresa <input v-model.trim="draft.companyName" required maxlength="120" /></label>
+      <label>Modalidades (separe por vírgulas)
+        <input v-model="modalityInput" required maxlength="500" placeholder="Musculação, funcional, natação" />
+      </label>
+      <label>Contato para informações
+        <input v-model.trim="draft.contact" required maxlength="200" placeholder="WhatsApp, telefone ou e-mail" />
+      </label>
+      <template v-if="draft.publicationType === 'full'">
+        <label>Cidade
+          <select v-model="draft.cityId" required>
+            <option value="" disabled>Selecione a cidade</option>
+            <option v-for="city in cities" :key="city.cityId" :value="city.cityId">{{ city.name }}, {{ city.state }}</option>
+          </select>
+        </label>
+        <label>Bairro <input v-model.trim="draft.neighborhood" required maxlength="120" /></label>
+        <fieldset><legend>Vaga para</legend>
+          <label v-for="type in types" :key="type" class="choice"><input v-model="draft.vacancyTypes" type="checkbox" :value="type" />{{ type }}</label>
+        </fieldset>
+        <fieldset><legend>Dias da semana</legend>
+          <label v-for="day in days" :key="day" class="choice"><input v-model="draft.weekDays" type="checkbox" :value="day" />{{ day }}</label>
+        </fieldset>
+        <label>Horário inicial <input v-model="draft.startTime" type="time" required /></label>
+        <label>Horário final <input v-model="draft.endTime" type="time" required /></label>
+        <label>Valor da hora-aula (R$) <input v-model.number="rate" type="number" min="0.01" max="1000000" step="0.01" required /></label>
+        <fieldset><legend>Benefícios</legend>
+          <label v-for="benefit in benefitOptions" :key="benefit" class="choice"><input v-model="draft.benefits" type="checkbox" :value="benefit" />{{ benefit }}</label>
+          <label>Outros (separe por vírgulas) <input v-model="otherBenefits" maxlength="500" /></label>
+        </fieldset>
+        <label>Informações adicionais <textarea v-model.trim="draft.description" maxlength="1000" rows="3" /></label>
+      </template>
+      <p>{{ editingId ? 'Editar não altera a validade.' : 'A divulgação ficará ativa por sete dias corridos.' }} Publique apenas contatos autorizados.</p>
+      <button class="primary-button" type="submit" :disabled="busy">{{ busy ? 'Salvando…' : editingId ? 'Salvar alterações' : 'Publicar oportunidade' }}</button>
+      <RouterLink class="secondary-button" to="/oportunidades">Cancelar</RouterLink>
+    </form>
+    <template v-else>
+      <button class="primary-button" type="button" @click="openNew">Divulgar oportunidade</button>
+      <div class="opportunity-tabs">
+        <button class="secondary-button" :aria-pressed="!mine" type="button" @click="selectTab(false)">Disponíveis</button>
+        <button class="secondary-button" :aria-pressed="mine" type="button" @click="selectTab(true)">Minhas divulgações</button>
+      </div>
+      <label>Cidade <select v-model="filterCity"><option value="">Todas</option><option v-for="city in cities" :key="city.cityId" :value="city.cityId">{{ city.name }}, {{ city.state }}</option></select></label>
+      <label>Tipo de vaga <select v-model="filterType"><option value="">Todos</option><option v-for="type in types" :key="type">{{ type }}</option></select></label>
+      <label>Modalidade <input v-model="filterModality" placeholder="Buscar modalidade" /></label>
+      <button class="secondary-button" type="button" :disabled="loading || busy" @click="load">Atualizar</button>
+      <p v-if="loading" role="status">Carregando oportunidades…</p>
+      <p v-else-if="!filtered.length && !error">Nenhuma oportunidade encontrada.</p>
+      <article v-for="v in filtered" :key="v.opportunityId" class="customer-request-card opportunity-card">
+        <h2>{{ v.companyName }}</h2>
+        <p v-if="v.city">{{ v.city }} — {{ v.neighborhood }}</p>
+        <p>{{ v.publicationType === 'contact' ? 'Compartilhamento de contato' : v.vacancyTypes.join(' / ') }}</p>
+        <p>Modalidades: {{ v.modalities.join(', ') }}</p>
+        <template v-if="v.publicationType === 'full'">
+          <p>Dias: {{ v.weekDays.join(', ') }}</p>
+          <p>Horário: {{ v.startTime }} às {{ v.endTime }}</p>
+          <p>Hora-aula: {{ money(v.hourlyRateCents) }}</p>
+          <p>Benefícios: {{ v.benefits.join(', ') || 'Não informado' }}</p>
+          <p v-if="v.description">{{ v.description }}</p>
+        </template>
+        <p>Contato: {{ v.contact }}</p>
+        <strong>{{ remaining(v) }}</strong>
+        <a v-if="active(v) && contactLink(v.contact)" class="secondary-button" :href="contactLink(v.contact)" target="_blank" rel="noopener noreferrer">Entrar em contato</a>
+        <button v-if="active(v)" class="secondary-button" type="button" @click="share(v)">Compartilhar</button>
+        <template v-if="v.mine">
+          <button v-if="active(v)" class="secondary-button" type="button" :disabled="busy" @click="edit(v)">Editar</button>
+          <button v-if="active(v)" class="secondary-button" type="button" :disabled="busy" @click="change(v, 'close')">Encerrar</button>
+          <button v-else class="secondary-button" type="button" :disabled="busy" @click="change(v, 'republish')">Republicar por 7 dias</button>
+        </template>
+      </article>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.opportunities, .opportunity-form, .opportunity-card { display: grid; gap: 12px; min-width: 0; }
+.opportunities label { display: grid; gap: 6px; color: var(--ink); }
+.opportunities input:not([type='checkbox']), .opportunities select, .opportunities textarea {
+  width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: transparent; color: var(--ink); font: inherit;
+}
+.opportunities fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.opportunities .choice { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+.opportunity-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opportunity-tabs [aria-pressed='true'] { border: 2px solid var(--blue); }
+.opportunity-card p { margin: 0; overflow-wrap: anywhere; }
+.opportunity-card h2 { margin: 0; overflow-wrap: anywhere; }
+</style>
