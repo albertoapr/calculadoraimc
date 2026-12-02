@@ -556,6 +556,7 @@ export function useFitpesoApp() {
     deactivateAdminTrainer,
     selectedAdminTrainer,
     reviewSelectedTrainer,
+    confirmSelectedTrainerWhatsApp,
   } = useAdminTrainers({
     isAdmin: actingAsAdmin,
     getToken: () =>
@@ -1657,6 +1658,7 @@ export function useFitpesoApp() {
     deactivateAdminTrainer,
     selectedAdminTrainer,
     reviewSelectedTrainer,
+    confirmSelectedTrainerWhatsApp,
     openTrainersForRequest,
     customerRequestsStatus,
     changeRequestVisibility,

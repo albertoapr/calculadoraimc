@@ -2699,6 +2699,49 @@ async function authorizeAdminCustomers(event: Parameters<APIGatewayProxyHandler>
   return { ok: true, pessoaId }
 }
 
+/** Administrative attestation of the saved trainer contact; never creates a login session. */
+async function confirmAdminTrainerWhatsApp(event: Parameters<APIGatewayProxyHandler>[0]) {
+  const admin = await authorizeAdminCustomers(event)
+  if (!admin.ok) return admin.error
+  const table = process.env.TRAINERS_TABLE
+  if (!table) return response(503, { error: 'Cadastro indisponível.' })
+  const trainerId = event.pathParameters?.trainerId?.trim() ?? ''
+  const data = parseBody(event)
+  const whatsapp = normalizePhone(data?.whatsapp)
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(trainerId) || !whatsapp)
+    return response(400, { error: 'Informe o profissional e o WhatsApp salvo.' })
+  try {
+    const rows = await getTrainerRows(trainerId)
+    if (!rows.length) return response(404, { error: 'Profissional não encontrado.' })
+    if (rows.some(row => row.whatsapp?.S !== whatsapp || row.active?.BOOL !== true))
+      return response(409, { error: 'Confira o WhatsApp salvo e se o profissional está ativo.' })
+    if (rows.every(row => row.whatsappVerified?.BOOL === true))
+      return response(200, { updated: true })
+    const now = new Date().toISOString()
+    const changes: TransactWriteItem[] = rows.map(row => ({
+      Update: {
+        TableName: table, Key: { city: { S: row.city!.S! }, trainerId: { S: trainerId } },
+        UpdateExpression: 'SET whatsappVerified = :yes, whatsappVerifiedAt = :epoch, whatsappVerifiedByAdmin = :admin, updatedAt = :now',
+        ConditionExpression: 'whatsapp = :phone AND #active = :yes' +
+          (row.updatedAt?.S ? ' AND updatedAt = :previous' : ' AND attribute_not_exists(updatedAt)'),
+        ExpressionAttributeNames: { '#active': 'active' },
+        ExpressionAttributeValues: {
+          ':yes': { BOOL: true }, ':phone': { S: whatsapp }, ':admin': { S: admin.pessoaId },
+          ':epoch': { N: String(Math.floor(Date.now() / 1000)) }, ':now': { S: now },
+          ...(row.updatedAt?.S ? { ':previous': { S: row.updatedAt.S } } : {}),
+        },
+      },
+    }))
+    await dynamodb.send(new TransactWriteItemsCommand({ TransactItems: changes }))
+    return response(200, { updated: true })
+  } catch (error) {
+    if (error instanceof TransactionCanceledException)
+      return response(409, { error: 'Cadastro alterado. Atualize os dados e confirme novamente.' })
+    console.error('[imc-submit] Admin trainer WhatsApp confirmation failed', { errorClass: error instanceof Error ? error.name : typeof error })
+    return response(503, { error: 'Não foi possível confirmar o WhatsApp.' })
+  }
+}
+
 async function reviewTrainerQualification(event: Parameters<APIGatewayProxyHandler>[0]) {
   const admin = await authorizeAdminCustomers(event)
   if (!admin.ok) return admin.error
@@ -2843,10 +2886,13 @@ async function updateAdminTrainer(event: Parameters<APIGatewayProxyHandler>[0]) 
       cref: { S: cref }, graduacao: { S: resolveGraduacao(cref, data.graduacao ?? first.graduacao?.S) }, academias: { L: allAcademyNames.map(name => ({ S: name })) },
       academyIds: { L: academyLinks.ids.map(id => ({ S: id })) },
       active: { BOOL: data.active as boolean }, status: { S: data.active ? 'active' : 'inactive' },
-      whatsappVerified: { BOOL: first.whatsappVerified?.BOOL === true },
+      whatsappVerified: { BOOL: existingRows.every(row => row.whatsapp?.S === whatsapp && row.whatsappVerified?.BOOL === true) },
       ...(first.createdByAdmin?.S ? { createdByAdmin: { S: first.createdByAdmin.S } } : {}),
       ...(first.submittedAt?.N ? { submittedAt: { N: first.submittedAt.N } } : {}),
       updatedAt: { S: now }, updatedByAdmin: { S: auth.profile!.whatsapp },
+    }
+    if (!sharedItem.whatsappVerified.BOOL) {
+      for (const field of ['whatsappVerifiedAt', 'whatsappVerifiedByAdmin']) delete (sharedItem as Record<string, AttributeValue>)[field]
     }
     if ((first.cref?.S ?? '') !== cref || first.whatsapp?.S !== whatsapp || (first.name?.S ?? '') !== sharedItem.name.S) {
       for (const field of ['crefReviewStatus', 'reviewedCref', 'crefReviewedAt', 'crefReviewedBy']) delete (sharedItem as Record<string, AttributeValue>)[field]
@@ -4341,6 +4387,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     return updateAdminCustomer(event, parseBody(event), admin.pessoaId)
   }
   if (event.httpMethod === 'GET' && event.resource?.endsWith('/admin/trainers')) return listAdminTrainers(event)
+  if (event.httpMethod === 'PUT' && event.resource?.endsWith('/admin/trainers/{trainerId}/whatsapp-verification')) return confirmAdminTrainerWhatsApp(event)
   if (event.httpMethod === 'PUT' && event.resource?.endsWith('/admin/trainers/{trainerId}/qualification')) return reviewTrainerQualification(event)
   if (event.httpMethod === 'PUT' && event.resource?.endsWith('/admin/trainers/{trainerId}')) return updateAdminTrainer(event)
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/trainers/profile')) {
