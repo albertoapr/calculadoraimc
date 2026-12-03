@@ -71,16 +71,17 @@ Ao receber `/oportunidade` com texto, imagem anexada ou imagem enviada em seguid
   "hourlyRateCents": null,
   "benefits": [],
   "description": "",
-  "sourceText": "<transcrição do post original>"
+  "sourceText": "<transcrição do post original>",
+  "sourceMessageId": "<identificador estável da mensagem do WhatsApp>"
 }
 ```
 
 Valores de `gender`: `male`, `female`, `any`. Tipos de vaga: Professor, Estagiário. Dias: Segunda, Terça, Quarta, Quinta, Sexta, Sábado, Domingo. Requisitos aceitos: CREF ativo, Experiência, Comunicação, Proatividade, Responsabilidade. Hora-aula opcional, em centavos inteiros, ou null. Para vaga completa, cidade ativa, bairro, tipo, dias e horários são obrigatórios. O gênero não especificado usa o padrão indiferente; não trate outros dados ausentes como fatos confirmados.
 
-4. HTTP 201 confirma o cadastro; informe o ID retornado em `opportunity.opportunityId` e diga que a vaga foi publicada por sete dias. HTTP 400 exige corrigir os dados; HTTP 403 exige interromper. Não informe sucesso se o cadastro falhar. Em falha de comunicação com resultado incerto, não reenvie automaticamente (o endpoint de criação ainda não possui idempotência).
+4. HTTP 201 confirma o cadastro; informe o ID retornado em `opportunity.opportunityId` e diga que a vaga foi publicada por sete dias. HTTP 200 com `duplicate: true` indica que a mensagem já foi cadastrada; consulte o status retornado antes de informar a situação. HTTP 400 exige corrigir os dados; HTTP 403 exige interromper. Não informe sucesso se o cadastro falhar. Em falha de comunicação com resultado incerto, reenvie apenas usando o mesmo `sourceMessageId` do provedor e os mesmos dados.
 5. A oportunidade enviada pela Beta por um personal autorizado entra diretamente na lista pública e fica ativa por sete dias a partir do cadastro. O cadastro manual pelo site e as alterações ou republicações pelo site continuam com aprovação administrativa.
 
-O texto original (`sourceText`, limitado a 4000 caracteres) é armazenado para consulta do autor e da administração. O arquivo de imagem original ainda não é armazenado pelo endpoint. Não envie imagens em base64 neste contrato. O segredo de integração deve permanecer exclusivamente no backend da Beta e não deve ser incluído em mensagens do WhatsApp.
+O texto original (`sourceText`, limitado a 4000 caracteres) é armazenado para consulta do autor e da administração. Para posts com imagem, inclua `sourceImage: { "contentType": "image/jpeg", "base64": "<bytes originais em base64, sem prefixo data:>" }` no mesmo JSON. São aceitos JPEG, PNG e WebP com até 2 MiB de bytes decodificados. O JSON da integração autenticada pode ter até 3 MiB. Se a imagem ultrapassar o limite, solicite o reenvio de uma imagem menor; não descarte silenciosamente o original. A Lambda grava os bytes no bucket privado FitpesoOpportunityPosts e guarda apenas `sourceImageKey` no DynamoDB. A chave não é retornada a visitantes ou outros profissionais. O arquivo pode ser consultado por operadores autorizados no S3; ainda não existe visualização da imagem no painel. O segredo de integração deve permanecer exclusivamente no backend da Beta e não deve ser incluído em mensagens do WhatsApp.
 
 ## Dados e privacidade
 
