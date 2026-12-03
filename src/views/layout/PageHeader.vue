@@ -137,7 +137,7 @@ watch(viewMode, (mode) => {
       <button type="button" class="title-back-button" aria-label="Voltar" @click="goBackFromTitle">
         &lt;
       </button>
-      <svg v-if="viewMode !== 'about'" class="scale-icon" viewBox="0 0 40 40" aria-hidden="true">
+      <svg v-if="viewMode !== 'about' && viewMode !== 'work-opportunities'" class="scale-icon" viewBox="0 0 40 40" aria-hidden="true">
         <rect x="6" y="4" width="28" height="32" rx="6" />
         <rect x="12" y="9" width="16" height="8" rx="2" />
         <path d="M20 11v3m-2-1h4M12 22h16m-16 5h16m-16 5h10" />
@@ -154,7 +154,7 @@ watch(viewMode, (mode) => {
                 : viewMode === 'trainer-requests'
                   ? 'Solicitações recebidas'
                   : viewMode === 'work-opportunities'
-                    ? 'Oportunidades de trabalho'
+                    ? 'Oportunidades'
                     : viewMode === 'publish-opportunity'
                       ? 'Divulgar oportunidade'
                       : viewMode === 'my-profile'
