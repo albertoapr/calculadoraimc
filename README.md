@@ -42,6 +42,46 @@ O login utiliza `POST /api/trainers/login`, `POST /api/trainers/login-status` e 
 
 A implementação reutiliza a mensagem e o endpoint de confirmação já usados no login do cliente. Se a automação existente encaminhar mensagens `Confirmar login FitPeso <codigo>` à rota `/api/customers/verify-login`, não é necessário criar um fluxo de confirmação separado. A integração deve usar o número de origem autenticado pelo provedor de WhatsApp. O cadastro de personal agora solicita e armazena data de nascimento para a validação. **Profissionais cadastrados antes dessa mudança precisarão ter a data de nascimento incluída de forma administrativa e validada pela Beta nos itens correspondentes da tabela FitpesoProfessionals (todas as cidades associadas ao trainerId).** Não preencha automaticamente esse campo a partir da tentativa de login; isso permitiria assumir contas antigas. Após o deploy, teste o fluxo ponta a ponta com um cadastro de personal ativo.
 
+## Integração da Beta — oportunidades pelo WhatsApp
+
+Ao receber `/oportunidade` com texto, imagem anexada ou imagem enviada em seguida, a automação da Beta deve executar o fluxo abaixo. A interpretação visual/textual é responsabilidade da Beta, não da Lambda da FitPeso.
+
+1. Antes de interpretar o post, faça `POST /api/work-opportunities?source=beta&validateSender=true` com o cabeçalho `X-Fitpeso-Verification-Secret` (secret de integração `TRAINER_WHATSAPP_VERIFY_SECRET`) e JSON `{"senderWhatsapp":"+55..."}`. Use exclusivamente o número autenticado pelos metadados do provedor do WhatsApp, nunca o número escrito no post. Somente HTTP 200 com `authorized: true` permite prosseguir. HTTP 403 significa remetente não autorizado ou credencial inválida; não processe o post.
+2. Extraia somente informações efetivamente presentes no post. Não confunda o telefone do remetente com o contato da vaga. Consulte `GET /api/cities?scope=registration` para obter o cityId correspondente à cidade/UF, se necessário. Se faltar informação obrigatória, peça ao remetente que a complete antes do cadastro. Não invente valores ou horários. Quando o post for apenas um repasse de contato, use `publicationType: "contact"` (exige empresa, modalidade e ao menos um contato).
+3. Envie o JSON estruturado para `POST /api/work-opportunities?source=beta` com o mesmo cabeçalho secreto. O backend revalida o remetente, associa o personal autenticado e salva na tabela FitpesoWorkOpportunities com status PENDING. Exemplo de vaga completa (dados ilustrativos):
+
+```json
+{
+  "senderWhatsapp": "+5521999999999",
+  "publicationType": "full",
+  "companyName": "Academia Exemplo",
+  "gender": "any",
+  "modalities": ["Musculação"],
+  "contact": "",
+  "email": "",
+  "whatsapp": "+5521999999998",
+  "requirements": ["CREF ativo"],
+  "substituteTeacher": false,
+  "cityId": "<ID retornado pela API de cidades>",
+  "neighborhood": "Centro",
+  "vacancyTypes": ["Professor"],
+  "weekDays": ["Segunda", "Quarta"],
+  "startTime": "06:00",
+  "endTime": "10:00",
+  "hourlyRateCents": null,
+  "benefits": [],
+  "description": "",
+  "sourceText": "<transcrição do post original>"
+}
+```
+
+Valores de `gender`: `male`, `female`, `any`. Tipos de vaga: Professor, Estagiário. Dias: Segunda, Terça, Quarta, Quinta, Sexta, Sábado, Domingo. Requisitos aceitos: CREF ativo, Experiência, Comunicação, Proatividade, Responsabilidade. Hora-aula opcional, em centavos inteiros, ou null. Para vaga completa, cidade ativa, bairro, tipo, dias e horários são obrigatórios. O gênero não especificado usa o padrão indiferente; não trate outros dados ausentes como fatos confirmados.
+
+4. HTTP 201 confirma o cadastro; informe o ID retornado em `opportunity.opportunityId` e diga que a vaga aguarda aprovação administrativa. HTTP 400 exige corrigir os dados; HTTP 403 exige interromper. Não informe sucesso se o cadastro falhar. Em falha de comunicação com resultado incerto, não reenvie automaticamente (o endpoint de criação ainda não possui idempotência).
+5. O administrador aprova ou rejeita na tela de oportunidades. Apenas após aprovação a vaga entra na lista pública por sete dias.
+
+O texto original (`sourceText`, limitado a 4000 caracteres) é armazenado para revisão. O arquivo de imagem original ainda não é armazenado pelo endpoint. Não envie imagens em base64 neste contrato. O segredo de integração deve permanecer exclusivamente no backend da Beta e não deve ser incluído em mensagens do WhatsApp.
+
 ## Dados e privacidade
 
 Nome, WhatsApp, cidade, idade, objetivo e disponibilidade são enviados à Beta após consentimento explícito. Peso, altura, sexo e IMC permanecem no cálculo local e não são incluídos no e-mail da solicitação.
