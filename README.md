@@ -48,7 +48,7 @@ Ao receber `/oportunidade` com texto, imagem anexada ou imagem enviada em seguid
 
 1. Antes de interpretar o post, faça `POST /api/work-opportunities?source=beta&validateSender=true` com o cabeçalho `X-Fitpeso-Verification-Secret` (secret de integração `TRAINER_WHATSAPP_VERIFY_SECRET`) e JSON `{"senderWhatsapp":"+55..."}`. Use exclusivamente o número autenticado pelos metadados do provedor do WhatsApp, nunca o número escrito no post. Somente HTTP 200 com `authorized: true` permite prosseguir. HTTP 403 significa remetente não autorizado ou credencial inválida; não processe o post.
 2. Extraia somente informações efetivamente presentes no post. Não confunda o telefone do remetente com o contato da vaga. Consulte `GET /api/cities?scope=registration` para obter o cityId correspondente à cidade/UF, se necessário. Se faltar informação obrigatória, peça ao remetente que a complete antes do cadastro. Não invente valores ou horários. Quando o post for apenas um repasse de contato, use `publicationType: "contact"` (exige empresa, modalidade e ao menos um contato).
-3. Envie o JSON estruturado para `POST /api/work-opportunities?source=beta` com o mesmo cabeçalho secreto. O backend revalida o remetente, associa o personal autenticado e salva na tabela FitpesoWorkOpportunities com status PENDING. Exemplo de vaga completa (dados ilustrativos):
+3. Envie o JSON estruturado para `POST /api/work-opportunities?source=beta` com o mesmo cabeçalho secreto. O backend revalida o remetente, associa o personal autenticado e salva na tabela FitpesoWorkOpportunities com status ACTIVE, sem aprovação administrativa prévia. Exemplo de vaga completa (dados ilustrativos):
 
 ```json
 {
@@ -77,10 +77,10 @@ Ao receber `/oportunidade` com texto, imagem anexada ou imagem enviada em seguid
 
 Valores de `gender`: `male`, `female`, `any`. Tipos de vaga: Professor, Estagiário. Dias: Segunda, Terça, Quarta, Quinta, Sexta, Sábado, Domingo. Requisitos aceitos: CREF ativo, Experiência, Comunicação, Proatividade, Responsabilidade. Hora-aula opcional, em centavos inteiros, ou null. Para vaga completa, cidade ativa, bairro, tipo, dias e horários são obrigatórios. O gênero não especificado usa o padrão indiferente; não trate outros dados ausentes como fatos confirmados.
 
-4. HTTP 201 confirma o cadastro; informe o ID retornado em `opportunity.opportunityId` e diga que a vaga aguarda aprovação administrativa. HTTP 400 exige corrigir os dados; HTTP 403 exige interromper. Não informe sucesso se o cadastro falhar. Em falha de comunicação com resultado incerto, não reenvie automaticamente (o endpoint de criação ainda não possui idempotência).
-5. O administrador aprova ou rejeita na tela de oportunidades. Apenas após aprovação a vaga entra na lista pública por sete dias.
+4. HTTP 201 confirma o cadastro; informe o ID retornado em `opportunity.opportunityId` e diga que a vaga foi publicada por sete dias. HTTP 400 exige corrigir os dados; HTTP 403 exige interromper. Não informe sucesso se o cadastro falhar. Em falha de comunicação com resultado incerto, não reenvie automaticamente (o endpoint de criação ainda não possui idempotência).
+5. A oportunidade enviada pela Beta por um personal autorizado entra diretamente na lista pública e fica ativa por sete dias a partir do cadastro. O cadastro manual pelo site e as alterações ou republicações pelo site continuam com aprovação administrativa.
 
-O texto original (`sourceText`, limitado a 4000 caracteres) é armazenado para revisão. O arquivo de imagem original ainda não é armazenado pelo endpoint. Não envie imagens em base64 neste contrato. O segredo de integração deve permanecer exclusivamente no backend da Beta e não deve ser incluído em mensagens do WhatsApp.
+O texto original (`sourceText`, limitado a 4000 caracteres) é armazenado para consulta do autor e da administração. O arquivo de imagem original ainda não é armazenado pelo endpoint. Não envie imagens em base64 neste contrato. O segredo de integração deve permanecer exclusivamente no backend da Beta e não deve ser incluído em mensagens do WhatsApp.
 
 ## Dados e privacidade
 
