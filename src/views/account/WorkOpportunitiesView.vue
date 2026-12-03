@@ -140,19 +140,6 @@ function contactLink(contact: string) {
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) return 'mailto:' + contact
   return whatsappLink(contact)
 }
-async function share(v: WorkOpportunity) {
-  const text = [v.companyName, v.city, v.neighborhood, v.vacancyTypes.join(' / '), 'Gênero: ' + genderLabel(v.gender), v.modalities.join(', '),
-    v.weekDays.join(', '), v.startTime && v.endTime ? v.startTime + '–' + v.endTime : '',
-    money(v.hourlyRateCents), v.benefits.join(', '), v.substituteTeacher ? 'Professor substituto' : '',
-    v.requirements?.length ? 'Requisitos: ' + v.requirements.join(', ') : '', v.description,
-    'https://fitpeso.com.br/oportunidades',
-    'Oportunidade FitPeso — válida até ' + new Date(v.expiresAt * 1000).toLocaleDateString('pt-BR')].filter(Boolean).join('\n')
-  try {
-    if (navigator.share) await navigator.share({ text })
-    else if (navigator.clipboard) { await navigator.clipboard.writeText(text); message.value = 'Oportunidade copiada.' }
-    else throw new Error('Compartilhamento indisponível neste navegador.')
-  } catch (cause) { if (!(cause instanceof Error && cause.name === 'AbortError')) error.value = 'Não foi possível compartilhar.' }
-}
 watch(() => props.publish, (value) => {
   error.value = ''
   if (value) ++generation
@@ -277,7 +264,6 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
             <a v-if="signedIn && active(v) && v.email" class="secondary-button" :href="'mailto:' + v.email">Enviar e-mail</a>
             <a v-else-if="signedIn && active(v) && contactLink(v.contact).startsWith('mailto:')" class="secondary-button" :href="contactLink(v.contact)">Enviar e-mail</a>
             <button v-if="active(v) && !signedIn" class="primary-button" type="button" @click="login">Entrar para se candidatar</button>
-            <button v-if="active(v)" class="secondary-button" type="button" @click="share(v)">Compartilhar</button>
             <template v-if="pending && admin">
               <button class="primary-button" type="button" :disabled="busy" @click="review(v, 'approve')">Aprovar e publicar</button>
               <button class="secondary-button" type="button" :disabled="busy" @click="review(v, 'reject')">Rejeitar</button>
