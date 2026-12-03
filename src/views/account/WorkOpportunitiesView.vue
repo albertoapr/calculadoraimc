@@ -245,39 +245,50 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
       <p v-if="loading" role="status">Carregando oportunidades…</p>
       <p v-else-if="!filtered.length && !error">Nenhuma oportunidade encontrada.</p>
       <article v-for="v in filtered" :key="v.opportunityId" class="customer-request-card opportunity-card">
-        <h2>{{ v.companyName }}</h2>
-        <p v-if="v.city">{{ v.city }} — {{ v.neighborhood }}</p>
-        <p>{{ v.publicationType === 'contact' ? 'Compartilhamento de contato' : v.vacancyTypes.join(' / ') }}</p>
-        <p>Gênero: {{ genderLabel(v.gender) }}</p>
-        <p>Modalidades: {{ v.modalities.join(', ') }}</p>
-        <template v-if="v.publicationType === 'full'">
-          <p>Dias: {{ v.weekDays.join(', ') }}</p>
-          <p>Horário: {{ v.startTime }} às {{ v.endTime }}</p>
-          <p>Hora-aula: {{ money(v.hourlyRateCents) || 'Não informado' }}</p>
-          <p>Benefícios: {{ v.benefits.join(', ') || 'Não informado' }}</p>
-          <p v-if="v.description">{{ v.description }}</p>
-        </template>
-        <p v-if="v.substituteTeacher">Professor substituto</p>
-        <p>Requisitos: {{ v.requirements?.join(', ') || 'Não informado' }}</p>
-        <p v-if="pending && v.sourceText">Original: {{ v.sourceText }}</p>
-        <p v-if="(signedIn || pending) && v.contact">Contato: {{ v.contact }}</p>
-        <p v-if="(signedIn || pending) && v.whatsapp">WhatsApp: {{ v.whatsapp }}</p>
-        <p v-if="(signedIn || pending) && v.email">E-mail: {{ v.email }}</p>
-        <strong>{{ remaining(v) }}</strong>
-        <a v-if="signedIn && active(v) && whatsappLink(v.whatsapp || v.contact)" class="secondary-button" :href="whatsappLink(v.whatsapp || v.contact)" target="_blank" rel="noopener noreferrer">Tenho interesse — WhatsApp</a>
-        <a v-if="signedIn && active(v) && v.email" class="secondary-button" :href="'mailto:' + v.email">Enviar e-mail</a>
-        <a v-else-if="signedIn && active(v) && contactLink(v.contact).startsWith('mailto:')" class="secondary-button" :href="contactLink(v.contact)">Enviar e-mail</a>
-        <button v-if="active(v) && !signedIn" class="primary-button" type="button" @click="login">Entrar para se candidatar</button>
-        <button v-if="active(v)" class="secondary-button" type="button" @click="share(v)">Compartilhar</button>
-        <template v-if="pending && admin">
-          <button class="primary-button" type="button" :disabled="busy" @click="review(v, 'approve')">Aprovar e publicar</button>
-          <button class="secondary-button" type="button" :disabled="busy" @click="review(v, 'reject')">Rejeitar</button>
-        </template>
-        <template v-if="v.mine">
-          <button v-if="active(v) || v.status === 'PENDING'" class="secondary-button" type="button" :disabled="busy" @click="edit(v)">Editar</button>
-          <button v-if="active(v) || v.status === 'PENDING'" class="secondary-button" type="button" :disabled="busy" @click="change(v, 'close')">Encerrar</button>
-          <button v-else class="secondary-button" type="button" :disabled="busy" @click="change(v, 'republish')">Republicar por 7 dias</button>
-        </template>
+        <details class="opportunity-accordion">
+          <summary class="opportunity-summary">
+            <span class="opportunity-summary-copy">
+              <strong class="opportunity-company">{{ v.companyName }}</strong>
+              <span v-if="v.city">{{ v.city }}{{ v.neighborhood ? ' — ' + v.neighborhood : '' }}</span>
+              <span>{{ v.publicationType === 'contact' ? 'Compartilhamento de contato' : v.vacancyTypes.join(' / ') }}</span>
+              <small>{{ remaining(v) }}</small>
+            </span>
+            <svg class="opportunity-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="opportunity-details">
+            <p>Gênero: {{ genderLabel(v.gender) }}</p>
+            <p>Modalidades: {{ v.modalities.join(', ') }}</p>
+            <template v-if="v.publicationType === 'full'">
+              <p>Dias: {{ v.weekDays.join(', ') }}</p>
+              <p>Horário: {{ v.startTime }} às {{ v.endTime }}</p>
+              <p>Hora-aula: {{ money(v.hourlyRateCents) || 'Não informado' }}</p>
+              <p>Benefícios: {{ v.benefits.join(', ') || 'Não informado' }}</p>
+              <p v-if="v.description">{{ v.description }}</p>
+            </template>
+            <p v-if="v.substituteTeacher">Professor substituto</p>
+            <p>Requisitos: {{ v.requirements?.join(', ') || 'Não informado' }}</p>
+            <p v-if="pending && v.sourceText">Original: {{ v.sourceText }}</p>
+            <p v-if="(signedIn || pending) && v.contact">Contato: {{ v.contact }}</p>
+            <p v-if="(signedIn || pending) && v.whatsapp">WhatsApp: {{ v.whatsapp }}</p>
+            <p v-if="(signedIn || pending) && v.email">E-mail: {{ v.email }}</p>
+            <a v-if="signedIn && active(v) && whatsappLink(v.whatsapp || v.contact)" class="secondary-button" :href="whatsappLink(v.whatsapp || v.contact)" target="_blank" rel="noopener noreferrer">Tenho interesse — WhatsApp</a>
+            <a v-if="signedIn && active(v) && v.email" class="secondary-button" :href="'mailto:' + v.email">Enviar e-mail</a>
+            <a v-else-if="signedIn && active(v) && contactLink(v.contact).startsWith('mailto:')" class="secondary-button" :href="contactLink(v.contact)">Enviar e-mail</a>
+            <button v-if="active(v) && !signedIn" class="primary-button" type="button" @click="login">Entrar para se candidatar</button>
+            <button v-if="active(v)" class="secondary-button" type="button" @click="share(v)">Compartilhar</button>
+            <template v-if="pending && admin">
+              <button class="primary-button" type="button" :disabled="busy" @click="review(v, 'approve')">Aprovar e publicar</button>
+              <button class="secondary-button" type="button" :disabled="busy" @click="review(v, 'reject')">Rejeitar</button>
+            </template>
+            <template v-if="v.mine">
+              <button v-if="active(v) || v.status === 'PENDING'" class="secondary-button" type="button" :disabled="busy" @click="edit(v)">Editar</button>
+              <button v-if="active(v) || v.status === 'PENDING'" class="secondary-button" type="button" :disabled="busy" @click="change(v, 'close')">Encerrar</button>
+              <button v-else class="secondary-button" type="button" :disabled="busy" @click="change(v, 'republish')">Republicar por 7 dias</button>
+            </template>
+          </div>
+        </details>
       </article>
     </template>
   </section>
@@ -295,5 +306,31 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
 .opportunity-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .opportunity-tabs [aria-pressed='true'] { border: 2px solid var(--blue); }
 .opportunity-card p { margin: 0; overflow-wrap: anywhere; }
-.opportunity-card h2 { margin: 0; overflow-wrap: anywhere; }
+.opportunity-card { margin: 0; padding: 0; }
+.opportunity-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 14px 16px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 14px;
+}
+.opportunity-summary::-webkit-details-marker { display: none; }
+.opportunity-summary::marker { content: ''; }
+.opportunity-summary:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }
+.opportunity-summary-copy { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.opportunity-company { font-size: 18px; line-height: 1.25; }
+.opportunity-summary-copy > span, .opportunity-summary-copy > small { color: var(--muted); }
+.opportunity-chevron { width: 22px; height: 22px; flex: none; color: var(--blue); }
+.opportunity-accordion[open] .opportunity-chevron { transform: rotate(180deg); }
+.opportunity-details {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--line);
+}
 </style>
