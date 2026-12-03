@@ -1,16 +1,20 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
 import { BatchGetItemCommand, ConditionalCheckFailedException, DynamoDBClient, GetItemCommand, PutItemCommand, QueryCommand, type AttributeValue } from '@aws-sdk/client-dynamodb'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { getCities } from './cities'
 import { opportunityIsActive, opportunityLifetimeSeconds, parseOpportunity, type OpportunityFields } from './work-opportunity-validation'
 
 const db = new DynamoDBClient({})
+const s3 = new S3Client({})
+const maxImageBytes = 2 * 1024 * 1024
 type Item = Record<string, AttributeValue>
 type Opportunity = OpportunityFields & {
   opportunityId: string
   personalId: string
   status: 'ACTIVE' | 'CLOSED' | 'PENDING' | 'REJECTED'
   sourceText?: string
+  sourceImageKey?: string
   createdAt: string
   updatedAt: string
   expiresAt: number
@@ -30,8 +34,8 @@ function toItem(value: Opportunity): Item {
 }
 function present(value: Opportunity, owner: string, now: number) {
   const { personalId, ...data } = value
-  const { sourceText, ...publicData } = data
-  return { ...publicData, ...(owner === personalId || owner === '@admin' ? { sourceText } : {}),
+  const { sourceText, sourceImageKey, ...publicData } = data
+  return { ...publicData, ...(owner === personalId || owner === '@admin' ? { sourceText, sourceImageKey } : {}),
     ...(!owner ? { contact: '', email: '', whatsapp: '' } : {}), mine: personalId === owner,
     status: value.status !== 'ACTIVE' ? value.status : opportunityIsActive(value.status, value.expiresAt, now) ? 'ACTIVE' : 'EXPIRED' }
 }
@@ -96,10 +100,49 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
   if (!id && event.httpMethod === 'POST') {
     const fields = await validatedFields(data)
     if (!fields) return fail(400, 'Confira os campos obrigatórios, cidade, horários e o valor da hora-aula, se informado.')
-    const value: Opportunity = { ...fields, opportunityId: randomUUID(), personalId: owner,
+    // O ID da mensagem do provedor torna as tentativas da Beta idempotentes.
+    const messageId = data?.sourceMessageId
+    if (beta && messageId !== undefined && (typeof messageId !== 'string' || !messageId.trim() || messageId.length > 512)) return fail(400, 'Identificador da mensagem inválido.')
+    const hash = beta && typeof messageId === 'string'
+      ? createHash('sha256').update(JSON.stringify([owner, messageId])).digest('hex') : ''
+    const opportunityId = hash ? `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}` : randomUUID()
+    if (hash) {
+      const existing = (await db.send(new GetItemCommand({ TableName: table, Key: { opportunityId: { S: opportunityId } }, ConsistentRead: true }))).Item
+      if (existing) {
+        const previous = fromItem(existing)
+        if (previous.personalId !== owner) return fail(409, 'Conflito de identificação.')
+        return result(200, { opportunity: present(previous, owner, now), duplicate: true })
+      }
+    }
+    let sourceImageKey: string | undefined
+    if (beta && data?.sourceImage !== undefined) {
+      const image = data.sourceImage
+      if (!image || typeof image !== 'object' || Array.isArray(image)) return fail(400, 'Imagem original inválida.')
+      const { contentType, base64 } = image as Record<string, unknown>
+      if (typeof base64 !== 'string' || !base64.length || base64.length > Math.ceil(maxImageBytes / 3) * 4) return fail(400, 'Imagem original deve ter até 2 MiB.')
+      const bytes = Buffer.from(base64, 'base64')
+      if (bytes.length > maxImageBytes || bytes.toString('base64') !== base64) return fail(400, 'Imagem original inválida.')
+      const ext = contentType === 'image/jpeg' && bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 ? 'jpg'
+        : contentType === 'image/png' && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])) ? 'png'
+        : contentType === 'image/webp' && bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' ? 'webp' : ''
+      if (!ext) return fail(400, 'Use uma imagem JPEG, PNG ou WebP válida.')
+      const bucket = process.env.OPPORTUNITY_POSTS_BUCKET
+      if (!bucket) return fail(503, 'Armazenamento de posts indisponível.')
+      sourceImageKey = `posts/${opportunityId}/${createHash('sha256').update(bytes).digest('hex')}.${ext}`
+      await s3.send(new PutObjectCommand({ Bucket: bucket, Key: sourceImageKey, Body: bytes, ContentType: contentType as string, ServerSideEncryption: 'AES256' }))
+    }
+    const value: Opportunity = { ...fields, opportunityId, personalId: owner,
+      ...(sourceImageKey ? { sourceImageKey } : {}),
       status: beta ? 'ACTIVE' : 'PENDING', createdAt: stamp, updatedAt: stamp, expiresAt: now + opportunityLifetimeSeconds,
       ...(beta && typeof data?.sourceText === 'string' ? { sourceText: data.sourceText.slice(0, 4000) } : {}) }
-    await db.send(new PutItemCommand({ TableName: table, Item: toItem(value), ConditionExpression: 'attribute_not_exists(opportunityId)' }))
+    try {
+      await db.send(new PutItemCommand({ TableName: table, Item: toItem(value), ConditionExpression: 'attribute_not_exists(opportunityId)' }))
+    } catch (error) {
+      if (!(error instanceof ConditionalCheckFailedException) || !hash) throw error
+      const existing = (await db.send(new GetItemCommand({ TableName: table, Key: { opportunityId: { S: opportunityId } }, ConsistentRead: true }))).Item
+      if (!existing || fromItem(existing).personalId !== owner) return fail(409, 'Conflito de identificação.')
+      return result(200, { opportunity: present(fromItem(existing), owner, now), duplicate: true })
+    }
     return result(201, { opportunity: present(value, owner, now) })
   }
   if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return fail(404, 'Oportunidade não encontrada.')
