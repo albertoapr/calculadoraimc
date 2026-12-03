@@ -51,6 +51,11 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
   const now = Math.floor(Date.now() / 1000)
   const stamp = new Date().toISOString()
   const id = event.pathParameters?.opportunityId
+  // A Beta consulta a autorização antes de interpretar o post. O handler já
+  // verificou o segredo e o WhatsApp confirmado de um personal ativo.
+  if (!id && event.httpMethod === 'POST' && event.queryStringParameters?.validateSender === 'true') {
+    return beta && owner ? result(200, { authorized: true }) : fail(403, 'Acesso não autorizado.')
+  }
   if (!id && event.httpMethod === 'GET') {
     const mine = event.queryStringParameters?.mine === 'true'
     const pending = admin && event.queryStringParameters?.pending === 'true'
