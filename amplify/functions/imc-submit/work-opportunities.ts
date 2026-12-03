@@ -97,7 +97,7 @@ export async function handleWorkOpportunities(event: APIGatewayProxyEvent, owner
     const fields = await validatedFields(data)
     if (!fields) return fail(400, 'Confira os campos obrigatórios, cidade, horários e o valor da hora-aula, se informado.')
     const value: Opportunity = { ...fields, opportunityId: randomUUID(), personalId: owner,
-      status: 'PENDING', createdAt: stamp, updatedAt: stamp, expiresAt: now + opportunityLifetimeSeconds,
+      status: beta ? 'ACTIVE' : 'PENDING', createdAt: stamp, updatedAt: stamp, expiresAt: now + opportunityLifetimeSeconds,
       ...(beta && typeof data?.sourceText === 'string' ? { sourceText: data.sourceText.slice(0, 4000) } : {}) }
     await db.send(new PutItemCommand({ TableName: table, Item: toItem(value), ConditionExpression: 'attribute_not_exists(opportunityId)' }))
     return result(201, { opportunity: present(value, owner, now) })
