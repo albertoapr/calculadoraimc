@@ -231,18 +231,17 @@ onBeforeUnmount(() => { ++generation; if (timer) clearInterval(timer) })
       <RouterLink class="secondary-button" to="/oportunidades">Cancelar</RouterLink>
     </form>
     <template v-else>
-      <button class="primary-button" type="button" @click="signedIn ? openNew() : login()">Divulgar oportunidade</button>
+      <button v-if="signedIn" class="primary-button" type="button" @click="openNew">Divulgar oportunidade</button>
       <a v-if="signedIn" class="secondary-button" :href="betaLink" target="_blank" rel="noopener noreferrer">Divulgar pela Beta (enviar post ou texto)</a>
-      <button v-else class="secondary-button" type="button" @click="login">Divulgar pela Beta</button>
-      <div class="opportunity-tabs">
+      <div v-if="signedIn || admin" class="opportunity-tabs">
         <button class="secondary-button" :aria-pressed="!mine && !pending" type="button" @click="selectTab(false)">Disponíveis</button>
         <button v-if="signedIn" class="secondary-button" :aria-pressed="mine" type="button" @click="selectTab(true)">Minhas divulgações</button>
         <button v-if="admin" class="secondary-button" type="button" :aria-pressed="pending" @click="showPending">Aprovar divulgações</button>
       </div>
       <label>Cidade <select v-model="filterCity"><option value="">Todas</option><option v-for="city in cities" :key="city.cityId" :value="city.cityId">{{ city.name }}, {{ city.state }}</option></select></label>
-      <label>Tipo de vaga <select v-model="filterType"><option value="">Todos</option><option v-for="type in types" :key="type">{{ type }}</option></select></label>
-      <label>Modalidade <input v-model="filterModality" placeholder="Buscar modalidade" /></label>
-      <button class="secondary-button" type="button" :disabled="loading || busy" @click="load">Atualizar</button>
+      <label v-if="signedIn || admin">Tipo de vaga <select v-model="filterType"><option value="">Todos</option><option v-for="type in types" :key="type">{{ type }}</option></select></label>
+      <label v-if="signedIn || admin">Modalidade <input v-model="filterModality" placeholder="Buscar modalidade" /></label>
+      <button v-if="signedIn || admin" class="secondary-button" type="button" :disabled="loading || busy" @click="load">Atualizar</button>
       <p v-if="loading" role="status">Carregando oportunidades…</p>
       <p v-else-if="!filtered.length && !error">Nenhuma oportunidade encontrada.</p>
       <article v-for="v in filtered" :key="v.opportunityId" class="customer-request-card opportunity-card">
