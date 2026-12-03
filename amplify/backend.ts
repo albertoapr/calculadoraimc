@@ -55,6 +55,15 @@ workOpportunities.addGlobalSecondaryIndex({
   sortKey: { name: 'createdAt', type: dynamodb.AttributeType.STRING },
 })
 backend.imcSubmit.addEnvironment('T_OPP', workOpportunities.tableName)
+const opportunityPosts = new s3.Bucket(requestStack, 'FitpesoOpportunityPosts', {
+  blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+  encryption: s3.BucketEncryption.S3_MANAGED,
+  enforceSSL: true,
+  removalPolicy: RemovalPolicy.RETAIN,
+  autoDeleteObjects: false,
+  lifecycleRules: [{ abortIncompleteMultipartUploadAfter: Duration.days(1) }],
+})
+backend.imcSubmit.addEnvironment('OPPORTUNITY_POSTS_BUCKET', opportunityPosts.bucketName)
 const cities = new dynamodb.Table(requestStack, 'FitpesoCities', {
   partitionKey: { name: 'cityId', type: dynamodb.AttributeType.STRING },
   billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
@@ -321,6 +330,10 @@ lambdaRole.addManagedPolicy(bannerDataPolicy)
 lambdaRole.addManagedPolicy(accountReviewPolicy)
 const workOpportunityPolicy = new iam.ManagedPolicy(lambdaPolicyStack, 'FitpesoWorkOpportunityAccess')
 lambdaRole.addManagedPolicy(workOpportunityPolicy)
+workOpportunityPolicy.addStatements(new iam.PolicyStatement({
+  actions: ['s3:PutObject'],
+  resources: [opportunityPosts.arnForObjects('posts/*')],
+}))
 workOpportunityPolicy.addStatements(new iam.PolicyStatement({
   actions: ['dynamodb:GetItem', 'dynamodb:BatchGetItem', 'dynamodb:PutItem'],
   resources: [workOpportunities.tableArn],
