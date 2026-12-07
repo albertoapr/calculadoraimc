@@ -387,6 +387,7 @@ async function verifyCustomerWhatsApp(data: Record<string, unknown> | null) {
     }))
     const challenge = codeResult.Item
     if (challenge?.flow?.S === 'fitpeso-progressive-phone') return verifyProgressivePhone(data)
+    if (challenge?.flow?.S === 'fitpeso-customer-whatsapp') return response(403, { error: 'Entre na FitPeso com sua conta Google.' })
     if (challenge?.flow?.S !== 'fitpeso-customer-whatsapp' || challenge.whatsapp?.S !== whatsapp) return response(200, { verified: false })
 
     const customerResult = await dynamodb.send(new GetItemCommand({
@@ -3474,6 +3475,7 @@ async function verifyTrainerWhatsApp(data: Record<string, unknown> | null) {
     }))
     const item = codeResult.Item
     if (item?.flow?.S === 'fitpeso-progressive-phone' && ['trainer', 'person'].includes(item.signupRole?.S ?? '')) return verifyProgressivePhone(data)
+    if (item?.flow?.S === 'trainer-whatsapp') return response(403, { error: 'Entre na FitPeso com sua conta Google.' })
     if (item?.flow?.S !== 'trainer-whatsapp' || item.whatsapp?.S !== whatsapp) return response(200, { verified: false })
     const slug = item.slug?.S ?? ''
     const trainerId = item.trainerId?.S
@@ -4311,6 +4313,9 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     '/api/auth/beta-onboarding-template',
     '/api/auth/beta-trainer-signup/redeem',
     '/api/signup/complete-person',
+    '/api/trainers/register',
+    '/api/trainers/verification-status',
+    '/api/customers/verification-status',
   ])
   if (disabledLoginRoutes.has(event.resource ?? ''))
     return response(403, { error: 'Entre na FitPeso com sua conta Google.' })
@@ -4606,7 +4611,8 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/customers/register')) {
     const registration = parseBody(event)
     if (!isCurrentLegalAcceptance(registration?.legalAcceptance)) return response(400, { error: 'Aceite os termos atuais e confirme a leitura da política de privacidade.' })
-    if (registration?.code !== undefined) return completePhoneSignup(registration)
+    if (registration?.code !== undefined || !registration?.googleCredential || registration.whatsapp)
+      return response(403, { error: 'Entre na FitPeso com sua conta Google.' })
     if (!isValidCustomerRegistration(registration)) return response(400, { error: 'Confira o nome, o WhatsApp e os dados informados.' })
     try {
       const registered = await registerCustomer(registration!)

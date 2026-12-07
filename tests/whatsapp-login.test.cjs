@@ -235,7 +235,7 @@ function begin(h, role = 'customer') {
 }
 
 for (const role of ['customer', 'trainer'])
-  test(`${role}: return starts 15-second timer; reload preserves it; 100% does not authenticate`, async () => {
+  test(`${role}: a pending WhatsApp login is discarded on reload`, async () => {
     const h = harness()
     begin(h, role)
     h.api.markWhatsAppOpened()
@@ -250,15 +250,15 @@ for (const role of ['customer', 'trainer'])
     assert.equal(h.api.whatsappSecondsRemaining.value, 10)
     h.api.restoreWhatsAppAttempt()
     await h.flush()
-    assert.equal(h.api.whatsappProgressStartedAt.value, started)
-    await h.advance(10000)
-    assert.equal(h.api.whatsappProgress.value, 100)
-    assert.equal(h.applied, false)
-    h.reply = { authenticated: true }
-    await h.api.checkPendingWhatsAppLogin()
-    assert.equal(h.applied, true)
+    assert.equal(h.api.whatsappProgressStartedAt.value, 0)
     assert.equal(h.storage.has(key), false)
-    assert.ok(h.storage.has(`fitpeso-${role}-session`))
+    const calls = h.calls
+    h.reply = { authenticated: true }
+    await h.advance(15000)
+    await h.api.checkPendingWhatsAppLogin()
+    assert.equal(h.applied, false)
+    assert.equal(h.calls, calls)
+    assert.equal(h.storage.has(`fitpeso-${role}-session`), false)
   })
 test('focus and visibility share one in-flight query; cancellation discards late success', async () => {
   const h = harness()

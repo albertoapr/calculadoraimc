@@ -374,7 +374,7 @@ export function useAuthentication(options: AuthenticationOptions) {
     if (emailLoginPollTimer !== undefined) window.clearTimeout(emailLoginPollTimer)
     emailLoginPollTimer = undefined
     // O perfil e escolhido apos login, usando os papeis retornados pela API.
-    customerLoginMethod.value = 'whatsapp'
+    customerLoginMethod.value = 'google'
     customerLoginError.value = ''
     customerLoginStatus.value = ''
     trainerLoginError.value = ''

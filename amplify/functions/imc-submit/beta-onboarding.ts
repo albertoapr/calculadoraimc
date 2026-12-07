@@ -1,5 +1,4 @@
 import { getCityKeys } from './cities'
-import { isCurrentLegalAcceptance } from './legal-acceptance'
 import { createHash, randomBytes } from 'node:crypto'
 import {
   ConditionalCheckFailedException, DynamoDBClient, GetItemCommand, PutItemCommand,
