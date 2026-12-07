@@ -902,7 +902,7 @@ export function useFitpesoApp() {
       })
     } catch {
       googleProfileStatus.value =
-        'Não foi possível carregar o acesso pelo Google. Atualize a página e tente novamente.'
+        'Não foi possível carregar o acesso pelo Google. Você também pode entrar com seu e-mail.'
     }
   }
 

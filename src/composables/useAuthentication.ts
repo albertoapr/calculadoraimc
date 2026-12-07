@@ -1,5 +1,5 @@
 import { computed, nextTick, onUnmounted, ref, type Ref } from 'vue'
-import { normalizeBrazilianPhone, normalizeContactIdentifier } from '../utils/validation'
+import { normalizeBrazilianPhone, normalizeEmail, isValidEmail } from '../utils/validation'
 import {
   loadCustomerProfile,
   loadTrainerSession,
@@ -493,21 +493,13 @@ export function useAuthentication(options: AuthenticationOptions) {
     emailLoginError.value = ''
     customerLoginError.value = ''
     trainerLoginError.value = ''
-    const contact = normalizeContactIdentifier(loginIdentifier.value)
-    if (!contact) {
-      emailLoginError.value = loginIdentifier.value.includes('@')
-        ? 'Informe um endereço de e-mail válido.'
-        : 'Informe um WhatsApp com DDD ou um e-mail válido.'
+    const email = normalizeEmail(loginIdentifier.value)
+    if (!isValidEmail(email)) {
+      emailLoginError.value = 'Informe um endereço de e-mail válido.'
       return
     }
-    if (contact.kind === 'email') {
-      loginIdentifier.value = contact.value
-      loginIdentifierKind.value = 'email'
-    } else {
-      loginIdentifierKind.value = 'whatsapp'
-      customerLoginWhatsApp.value = contact.value
-      loginIdentifier.value = contact.value
-    }
+    loginIdentifier.value = email
+    loginIdentifierKind.value = 'email'
     loginStep.value = 2
     await nextTick()
     document.getElementById('login-confirm-action')?.focus()
@@ -536,12 +528,11 @@ export function useAuthentication(options: AuthenticationOptions) {
   }
 
   async function submitIdentityLogin() {
-    if (loginIdentifierKind.value === 'email') {
-      await startEmailLogin()
-    } else {
-      // O WhatsApp valida a pessoa; o perfil e escolhido somente depois.
-      await startCustomerWhatsAppLogin()
+    if (loginIdentifierKind.value !== 'email') {
+      emailLoginError.value = 'Entre com Google ou informe um e-mail válido.'
+      return
     }
+    await startEmailLogin()
   }
 
   async function startEmailLogin() {

@@ -3,7 +3,9 @@ import { useFitpesoContext } from '../../composables/fitpesoContext'
 import HomeHeader from '../layout/HomeHeader.vue'
 import { LEGAL_DOCUMENTS } from '../../../shared/legal-versions'
 const {
-  theme, customerStatus, setGoogleButtonContainer, googleProfileStatus,
+  theme, signupContact, customerStatus, setGoogleButtonContainer, googleProfileStatus,
+  emailLoginPending, emailLoginSubmitting, emailLoginError,
+  continuePersonEmailSignup, resetPersonEmailSignup, pollEmailLogin,
   goBackFromTitle, closeCustomerSignup,
 } = useFitpesoContext()
 </script>
@@ -26,14 +28,29 @@ const {
       </h1>
     </header>
     <p v-if="customerStatus" class="status" role="status">{{ customerStatus }}</p>
-    <div class="form login-step-form">
-      <p class="field-wide intro">Continue com sua conta Google para criar seu perfil na FitPeso.</p>
+    <form v-show="!emailLoginPending" class="form login-step-form" @submit.prevent="continuePersonEmailSignup">
+      <p class="field-wide intro">Continue com sua conta Google ou outro e-mail para criar seu perfil na FitPeso.</p>
       <small class="field-wide">Consulte os <a :href="LEGAL_DOCUMENTS.terms" target="_blank" rel="noopener noreferrer">Termos de uso</a> e a <a :href="LEGAL_DOCUMENTS.privacy" target="_blank" rel="noopener noreferrer">Política de privacidade</a>. O aceite será solicitado após confirmar sua identidade, antes de criar seu perfil.</small>
       <div class="login-google-alternative field-wide">
         <div :ref="setGoogleButtonContainer" class="google-button-container"></div>
         <small v-if="googleProfileStatus" role="status">{{ googleProfileStatus }}</small>
+        <span>ou</span>
       </div>
+      <label class="field field-wide" for="signup-contact">
+        <span class="field-label">E-mail</span>
+        <input id="signup-contact" v-model="signupContact" name="email" type="email" autocomplete="email" maxlength="254" placeholder="voce@exemplo.com" required :disabled="emailLoginSubmitting" @input="emailLoginError = ''" />
+      </label>
+      <button class="primary-button field-wide" type="submit" :disabled="emailLoginSubmitting">
+        {{ emailLoginSubmitting ? 'Enviando confirmação…' : 'Continuar com e-mail' }}
+      </button>
+    </form>
+    <div v-if="emailLoginPending" class="customer-signup-confirmation" role="status" aria-live="polite">
+      <h2>Confira seu e-mail</h2>
+      <p>Enviamos um link para <strong>{{ signupContact }}</strong>. Confirme o acesso para continuar.</p>
+      <button class="secondary-button" type="button" @click="pollEmailLogin">Já confirmei meu e-mail</button>
+      <button class="secondary-button" type="button" @click="resetPersonEmailSignup">Alterar e-mail</button>
     </div>
+    <p v-if="emailLoginError" class="status" role="alert">{{ emailLoginError }}</p>
     <button class="back-button" type="button" @click="closeCustomerSignup">Início</button>
     <div
       class="box-footer"

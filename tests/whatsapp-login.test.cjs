@@ -413,3 +413,16 @@ test('an expired or already-used WhatsApp link never creates a local session', a
   assert.equal(h.storage.has('fitpeso-customer-session'), false)
   assert.match(h.state.emailLoginError.value, /utilizado ou expirou/)
 })
+
+
+test('the login identifier accepts email only and never starts a WhatsApp login', async () => {
+  const h = harness()
+  h.state.loginIdentifier.value = '21999999999'
+  await h.api.continueLoginIdentifier()
+  assert.match(h.state.emailLoginError.value, /e-mail/)
+  assert.equal(h.calls, 0)
+  h.state.loginIdentifierKind.value = 'whatsapp'
+  await h.api.submitIdentityLogin()
+  assert.equal(h.calls, 0)
+  h.unmount()
+})

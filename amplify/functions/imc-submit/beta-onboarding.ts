@@ -352,7 +352,7 @@ export async function completeBetaTrainerSignup(
     if (data?.whatsapp !== whatsapp || !validRegistration(data)) return reply(400, {
       error: 'Confira nome, WhatsApp, cidade e os dados informados.',
     })
-    if (!record.pessoa_id?.S) return reply(403, { error: 'Entre na FitPeso com sua conta Google antes de criar o perfil de personal.' })
+    if (!record.pessoa_id?.S) return reply(403, { error: 'Entre na FitPeso com Google ou e-mail antes de criar o perfil de personal.' })
     if ((await betaTrainersByPhone(whatsapp)).length)
       return reply(409, { error: 'WhatsApp já vinculado a um personal. Procure o suporte ou faça login.' })
     const sessionToken = randomBytes(32).toString('base64url')
