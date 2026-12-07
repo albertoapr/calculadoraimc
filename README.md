@@ -32,7 +32,11 @@ O perfil público pode ser acessado pelo link legado `https://fitpeso.com.br/p/<
 Sem o trecho `/p/<trainerId>`, a calculadora usa o título padrão **Beta Personal Trainer**. A tela inicial oferece acesso direto à avaliação, ao formulário de solicitação de personal e ao download do contato da Beta. Cadastros de profissionais são gravados como pendentes na tabela e não abrem WhatsApp; o consentimento explícito para compartilhar o contato do cliente continua obrigatório ao enviar uma solicitação.
 
 
-## Login de personal trainer por WhatsApp
+## Autenticação atual — somente Google
+
+O login e a entrada no cadastro são realizados exclusivamente pelo Google. Os endpoints antigos de login por WhatsApp, link de e-mail e entrada via convites da Beta estão suspensos; a confirmação de titularidade do telefone para perfis e serviços continua disponível e não é um método de login. As sessões já emitidas seguem sua validade original. Contas antigas sem vínculo de Google/e-mail verificado podem precisar de suporte para recuperar o acesso sem duplicar identidades.
+
+## Login de personal trainer por WhatsApp (histórico — suspenso)
 
 O frontend oferece **Sou personal**, com login por WhatsApp e data de nascimento, igual ao fluxo do cliente. O login exige cadastro ativo, WhatsApp previamente confirmado e data de nascimento correspondente ao cadastro. Após conferir telefone e nascimento, a API gera internamente um código de uso único válido por 15 minutos, vinculado a uma sessão aleatória gerada pelo navegador. O código **não é enviado ao usuário pelo WhatsApp**: o aplicativo apresenta um popup com o link para enviar uma mensagem predefinida à Beta pelo WhatsApp; depois de validado, a sessão dura até 12 horas no armazenamento da aba.
 

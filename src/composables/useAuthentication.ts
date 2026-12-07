@@ -266,58 +266,8 @@ export function useAuthentication(options: AuthenticationOptions) {
   }
 
   function restoreWhatsAppAttempt() {
-    try {
-      const raw = sessionStorage.getItem(pendingWhatsAppKey)
-      if (!raw) return
-      const a = JSON.parse(raw) as PendingWhatsAppLogin
-      if (
-        !a ||
-        !['customer', 'trainer'].includes(a.role) ||
-        !/^\+55\d{10,11}$/.test(a.whatsapp) ||
-        !/^[A-Za-z0-9_-]{22}$/.test(a.code) ||
-        !/^[A-Za-z0-9_-]{43}$/.test(a.token) ||
-        !Number.isFinite(a.expiresAt) ||
-        !Number.isFinite(a.progressStartedAt) ||
-        a.progressStartedAt < 0 ||
-        a.progressStartedAt > Date.now() ||
-        typeof a.awaitingReturn !== 'boolean' ||
-        a.expiresAt > Date.now() + 15 * 60_000
-      ) {
-        sessionStorage.removeItem(pendingWhatsAppKey)
-        return
-      }
-      pendingWhatsAppLogin.value = a
-      showCustomerLogin.value = true
-      showCustomerSignup.value = false
-      showTrainerSignup.value = false
-      loginAsTrainer.value = a.role === 'trainer'
-      loginIdentifierKind.value = 'whatsapp'
-      loginIdentifier.value = a.whatsapp
-      customerLoginWhatsApp.value = a.whatsapp
-      loginStep.value = 2
-      customerLoginMethod.value = 'whatsapp'
-      const link = buildWhatsAppLoginLink(a.code)
-      if (a.role === 'trainer') {
-        trainerLoginCode.value = a.code
-        trainerLoginToken.value = a.token
-        trainerLoginLink.value = link
-        trainerLoginDialog.value = true
-      } else {
-        customerLoginCode.value = a.code
-        customerLoginSessionToken.value = a.token
-        customerLoginVerificationLink.value = link
-        showCustomerLoginDialog.value = true
-      }
-      if (Date.now() >= a.expiresAt) {
-        expireWhatsAppAttempt()
-        return
-      }
-      // Reloading after opening WhatsApp is also a return; an existing timer is preserved.
-      whatsappLeftPage = a.awaitingReturn
-      onWhatsAppReturn()
-    } catch {
-      clearPendingWhatsAppLogin()
-    }
+    // Cancel pending challenges from before Google-only login was enabled.
+    clearPendingWhatsAppLogin()
   }
 
   async function checkPendingWhatsAppLogin() {

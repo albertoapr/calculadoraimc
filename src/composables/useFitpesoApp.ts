@@ -902,7 +902,7 @@ export function useFitpesoApp() {
       })
     } catch {
       googleProfileStatus.value =
-        'O preenchimento com Google está indisponível. Você pode preencher os dados manualmente.'
+        'Não foi possível carregar o acesso pelo Google. Atualize a página e tente novamente.'
     }
   }
 
@@ -1120,7 +1120,7 @@ export function useFitpesoApp() {
     goHome()
   }
 
-  async function openCustomerLogin(fromRequest = false, method: 'google' | 'whatsapp' = 'google') {
+  async function openCustomerLogin(fromRequest = false, _method: 'google' | 'whatsapp' = 'google') {
     trainingDraft.awaitingLogin = fromRequest && trainingDraft.hasDraft
     if (personAccount.value && !customerSignedInName.value && !trainerSignedInId.value) {
       requestLoginReturn.value = fromRequest
@@ -1134,7 +1134,7 @@ export function useFitpesoApp() {
     customerLoginStatus.value = ''
     customerLoginError.value = ''
     googleProfileStatus.value = ''
-    customerLoginMethod.value = method
+    customerLoginMethod.value = 'google'
     loginStep.value = 1
     loginIdentifier.value = ''
     emailLoginPending.value = false

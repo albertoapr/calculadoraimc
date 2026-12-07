@@ -4295,6 +4295,26 @@ async function handleCities(event: Parameters<APIGatewayProxyHandler>[0], admini
 
 export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: corsHeaders, body: '' }
+  // Suspend alternative sign-in methods without deleting identities or existing sessions.
+  // The shared verify-login endpoint is still needed to verify phone ownership after Google login.
+  const disabledLoginRoutes = new Set([
+    '/api/trainers/login',
+    '/api/trainers/login-status',
+    '/api/trainers/verify-login',
+    '/api/customers/login',
+    '/api/customers/login-status',
+    '/api/customers/start-email-login',
+    '/api/customers/email-login-status',
+    '/api/customers/verify-email-login',
+    '/api/auth/verify-whatsapp-link',
+    '/api/auth/beta-onboarding',
+    '/api/auth/beta-onboarding-template',
+    '/api/auth/beta-trainer-signup/redeem',
+    '/api/signup/complete-person',
+  ])
+  if (disabledLoginRoutes.has(event.resource ?? ''))
+    return response(403, { error: 'Entre na FitPeso com sua conta Google.' })
+
   if (event.resource === '/api/work-opportunities' || event.resource === '/api/work-opportunities/{opportunityId}' || event.resource === '/api/work-opportunities/{opportunityId}/republish') {
     try {
       const admin = event.queryStringParameters?.pending === 'true' || event.queryStringParameters?.review === 'true'
@@ -4465,8 +4485,8 @@ export const handler: APIGatewayProxyHandler = async (event) => {
         TableName: codesTable, Key: { codeHash: { S: hashCode(code) } }, ConsistentRead: true,
       }))
       if (challenge.Item?.flow?.S === 'fitpeso-google-phone-verification') return verifyGooglePhoneFromBeta(loginData)
-      if (challenge.Item?.flow?.S === 'fitpeso-trainer-login') return verifyTrainerLogin(loginData)
-      if (challenge.Item?.flow?.S === 'fitpeso-customer-login') return verifyCustomerLogin(loginData)
+      if (challenge.Item?.flow?.S === 'fitpeso-trainer-login' || challenge.Item?.flow?.S === 'fitpeso-customer-login')
+        return response(403, { error: 'Entre na FitPeso com sua conta Google.' })
       return response(200, { verified: false })
     } catch (error) {
       console.error('[imc-submit] WhatsApp login verification routing failed', {
