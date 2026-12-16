@@ -66,8 +66,9 @@ function harness() {
       setItem: (k, v) => storage.set(k, v),
       removeItem: (k) => storage.delete(k),
     },
-    document: { hidden: false, removeEventListener() {} },
+    document: { hidden: false, removeEventListener() {}, getElementById() { return null } },
     window: {
+      location: new URL('https://fitpeso.com.br/'),
       setTimeout: (fn, ms) => {
         timers.set(++nextId, { fn, at: now + ms })
         return nextId
@@ -119,7 +120,7 @@ function harness() {
         return dependencies[name]
       },
     }
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    const code = ts.transpileModule(fs.readFileSync(file, 'utf8').replaceAll('import.meta.env.VITE_FITPESO_BRANCH', '"main"'), {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
     }).outputText
     vm.createContext(sandbox)
@@ -235,7 +236,7 @@ function begin(h, role = 'customer') {
 }
 
 for (const role of ['customer', 'trainer'])
-  test(`${role}: a pending WhatsApp login is discarded on reload`, async () => {
+  test(`${role}: return starts 15-second timer; reload preserves it; 100% does not authenticate`, async () => {
     const h = harness()
     begin(h, role)
     h.api.markWhatsAppOpened()
@@ -250,15 +251,15 @@ for (const role of ['customer', 'trainer'])
     assert.equal(h.api.whatsappSecondsRemaining.value, 10)
     h.api.restoreWhatsAppAttempt()
     await h.flush()
-    assert.equal(h.api.whatsappProgressStartedAt.value, 0)
-    assert.equal(h.storage.has(key), false)
-    const calls = h.calls
-    h.reply = { authenticated: true }
-    await h.advance(15000)
-    await h.api.checkPendingWhatsAppLogin()
+    assert.equal(h.api.whatsappProgressStartedAt.value, started)
+    await h.advance(10000)
+    assert.equal(h.api.whatsappProgress.value, 100)
     assert.equal(h.applied, false)
-    assert.equal(h.calls, calls)
-    assert.equal(h.storage.has(`fitpeso-${role}-session`), false)
+    h.reply = { authenticated: true }
+    await h.api.checkPendingWhatsAppLogin()
+    assert.equal(h.applied, true)
+    assert.equal(h.storage.has(key), false)
+    assert.ok(h.storage.has(`fitpeso-${role}-session`))
   })
 test('focus and visibility share one in-flight query; cancellation discards late success', async () => {
   const h = harness()
@@ -415,14 +416,24 @@ test('an expired or already-used WhatsApp link never creates a local session', a
 })
 
 
-test('the login identifier accepts email only and never starts a WhatsApp login', async () => {
-  const h = harness()
-  h.state.loginIdentifier.value = '21999999999'
-  await h.api.continueLoginIdentifier()
-  assert.match(h.state.emailLoginError.value, /e-mail/)
-  assert.equal(h.calls, 0)
-  h.state.loginIdentifierKind.value = 'whatsapp'
-  await h.api.submitIdentityLogin()
-  assert.equal(h.calls, 0)
-  h.unmount()
+test('the unified identifier starts the existing WhatsApp or email flow', async () => {
+  const phone = harness()
+  phone.state.loginIdentifier.value = '21999999999'
+  phone.reply = { started: true, verificationCode: 'A'.repeat(22), expiresAt: 1900 }
+  await phone.api.continueLoginIdentifier()
+  assert.match(phone.requests[0].url, /\/api\/customers\/login$/)
+  assert.equal(JSON.parse(phone.requests[0].options.body).whatsapp, '+5521999999999')
+  assert.equal(phone.state.showCustomerLoginDialog.value, true)
+  assert.match(decodeURIComponent(phone.state.customerLoginVerificationLink.value), /\/login A{22}/)
+  assert.equal(phone.applied, false)
+  phone.unmount()
+
+  const email = harness()
+  email.state.loginIdentifier.value = 'usuario@example.test'
+  email.reply = { started: true }
+  await email.api.continueLoginIdentifier()
+  assert.match(email.requests[0].url, /\/api\/customers\/start-email-login$/)
+  assert.equal(email.state.emailLoginPending.value, true)
+  assert.equal(email.applied, false)
+  email.unmount()
 })

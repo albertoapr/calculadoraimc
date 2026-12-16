@@ -387,7 +387,6 @@ async function verifyCustomerWhatsApp(data: Record<string, unknown> | null) {
     }))
     const challenge = codeResult.Item
     if (challenge?.flow?.S === 'fitpeso-progressive-phone') return verifyProgressivePhone(data)
-    if (challenge?.flow?.S === 'fitpeso-customer-whatsapp') return response(403, { error: 'Entre na FitPeso com Google ou e-mail.' })
     if (challenge?.flow?.S !== 'fitpeso-customer-whatsapp' || challenge.whatsapp?.S !== whatsapp) return response(200, { verified: false })
 
     const customerResult = await dynamodb.send(new GetItemCommand({
@@ -3475,7 +3474,6 @@ async function verifyTrainerWhatsApp(data: Record<string, unknown> | null) {
     }))
     const item = codeResult.Item
     if (item?.flow?.S === 'fitpeso-progressive-phone' && ['trainer', 'person'].includes(item.signupRole?.S ?? '')) return verifyProgressivePhone(data)
-    if (item?.flow?.S === 'trainer-whatsapp') return response(403, { error: 'Entre na FitPeso com Google ou e-mail.' })
     if (item?.flow?.S !== 'trainer-whatsapp' || item.whatsapp?.S !== whatsapp) return response(200, { verified: false })
     const slug = item.slug?.S ?? ''
     const trainerId = item.trainerId?.S
@@ -4297,26 +4295,6 @@ async function handleCities(event: Parameters<APIGatewayProxyHandler>[0], admini
 
 export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: corsHeaders, body: '' }
-  // Suspend alternative sign-in methods without deleting identities or existing sessions.
-  // The shared verify-login endpoint is still needed to verify phone ownership after Google or email login.
-  const disabledLoginRoutes = new Set([
-    '/api/trainers/login',
-    '/api/trainers/login-status',
-    '/api/trainers/verify-login',
-    '/api/customers/login',
-    '/api/customers/login-status',
-    '/api/auth/verify-whatsapp-link',
-    '/api/auth/beta-onboarding',
-    '/api/auth/beta-onboarding-template',
-    '/api/auth/beta-trainer-signup/redeem',
-    '/api/signup/complete-person',
-    '/api/trainers/register',
-    '/api/trainers/verification-status',
-    '/api/customers/verification-status',
-  ])
-  if (disabledLoginRoutes.has(event.resource ?? ''))
-    return response(403, { error: 'Entre na FitPeso com Google ou e-mail.' })
-
   if (event.resource === '/api/work-opportunities' || event.resource === '/api/work-opportunities/{opportunityId}' || event.resource === '/api/work-opportunities/{opportunityId}/republish') {
     try {
       const admin = event.queryStringParameters?.pending === 'true' || event.queryStringParameters?.review === 'true'
@@ -4487,8 +4465,8 @@ export const handler: APIGatewayProxyHandler = async (event) => {
         TableName: codesTable, Key: { codeHash: { S: hashCode(code) } }, ConsistentRead: true,
       }))
       if (challenge.Item?.flow?.S === 'fitpeso-google-phone-verification') return verifyGooglePhoneFromBeta(loginData)
-      if (challenge.Item?.flow?.S === 'fitpeso-trainer-login' || challenge.Item?.flow?.S === 'fitpeso-customer-login')
-        return response(403, { error: 'Entre na FitPeso com Google ou e-mail.' })
+      if (challenge.Item?.flow?.S === 'fitpeso-trainer-login') return verifyTrainerLogin(loginData)
+      if (challenge.Item?.flow?.S === 'fitpeso-customer-login') return verifyCustomerLogin(loginData)
       return response(200, { verified: false })
     } catch (error) {
       console.error('[imc-submit] WhatsApp login verification routing failed', {
@@ -4608,8 +4586,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === 'POST' && event.resource?.endsWith('/customers/register')) {
     const registration = parseBody(event)
     if (!isCurrentLegalAcceptance(registration?.legalAcceptance)) return response(400, { error: 'Aceite os termos atuais e confirme a leitura da política de privacidade.' })
-    if (registration?.code !== undefined || !registration?.googleCredential || registration.whatsapp)
-      return response(403, { error: 'Entre na FitPeso com Google ou e-mail.' })
+    if (registration?.code !== undefined) return completePhoneSignup(registration)
     if (!isValidCustomerRegistration(registration)) return response(400, { error: 'Confira o nome, o WhatsApp e os dados informados.' })
     try {
       const registered = await registerCustomer(registration!)

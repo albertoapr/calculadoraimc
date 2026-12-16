@@ -902,7 +902,7 @@ export function useFitpesoApp() {
       })
     } catch {
       googleProfileStatus.value =
-        'Não foi possível carregar o acesso pelo Google. Você também pode entrar com seu e-mail.'
+        'Não foi possível carregar o acesso pelo Google. Você também pode entrar com WhatsApp ou e-mail.'
     }
   }
 
@@ -1120,7 +1120,7 @@ export function useFitpesoApp() {
     goHome()
   }
 
-  async function openCustomerLogin(fromRequest = false, _method: 'google' | 'whatsapp' = 'google') {
+  async function openCustomerLogin(fromRequest = false, method: 'google' | 'whatsapp' = 'google') {
     trainingDraft.awaitingLogin = fromRequest && trainingDraft.hasDraft
     if (personAccount.value && !customerSignedInName.value && !trainerSignedInId.value) {
       requestLoginReturn.value = fromRequest
@@ -1134,7 +1134,7 @@ export function useFitpesoApp() {
     customerLoginStatus.value = ''
     customerLoginError.value = ''
     googleProfileStatus.value = ''
-    customerLoginMethod.value = 'google'
+    customerLoginMethod.value = method
     loginStep.value = 1
     loginIdentifier.value = ''
     emailLoginPending.value = false
