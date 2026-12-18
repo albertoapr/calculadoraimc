@@ -424,7 +424,7 @@ test('the unified identifier starts the existing WhatsApp or email flow', async 
   assert.match(phone.requests[0].url, /\/api\/customers\/login$/)
   assert.equal(JSON.parse(phone.requests[0].options.body).whatsapp, '+5521999999999')
   assert.equal(phone.state.showCustomerLoginDialog.value, true)
-  assert.match(decodeURIComponent(phone.state.customerLoginVerificationLink.value), /\/login A{22}/)
+  assert.match(decodeURIComponent(phone.state.customerLoginVerificationLink.value), /\/login fitpeso A{22}/)
   assert.equal(phone.applied, false)
   phone.unmount()
 
