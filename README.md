@@ -38,7 +38,7 @@ A tela de entrada oferece Google ou um campo para informar WhatsApp ou e-mail. O
 
 ### Integração da Beta para login pelo WhatsApp
 
-- Em produção, o aplicativo prepara `/login <codigo>`; em develop, `/login develop <codigo>`.
+- Em produção, o aplicativo prepara `/login fitpeso <codigo>`; em develop, `/login fitpeso develop <codigo>`.
 - A Beta deve extrair o código e obter o número do remetente diretamente dos metadados confiáveis do provedor de WhatsApp. Não aceite números declarados no texto como prova de titularidade.
 - A Beta chama `POST /api/customers/verify-login` no ambiente correspondente, com JSON `{"code":"<codigo>","whatsapp":"<numero do remetente>"}` e o cabeçalho `X-Fitpeso-Verification-Secret` (secret `TRAINER_WHATSAPP_VERIFY_SECRET`, somente no backend). O endpoint roteia a confirmação de cliente, personal e titularidade do telefone. O endpoint `POST /api/trainers/verify-login` também está disponível para o fluxo legado de personal.
 - O navegador consulta o status do desafio; não utiliza o endpoint de confirmação da Beta. O link de login é de uso único e deve ser enviado apenas ao remetente verificado.
