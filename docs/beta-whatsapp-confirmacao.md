@@ -35,7 +35,7 @@ O nome enviado pela Beta deve ser tratado como **nome declarado ou de exibição
 
 ## Login de cliente ou personal
 
-As mensagens de login começam com `Confirmar login FitPeso <codigo>`. A Beta deve obter o número de origem real da mensagem e encaminhar `whatsapp`, `code` e `name` (se houver) para:
+Os comandos de login são `/login_fitpeso <codigo>` (produção/main) e `/login_fitpeso develop <codigo>` (develop). A Beta deve reconhecer o comando completo `/login_fitpeso` sem interceptar ou alterar seu comando interno `/login`. O código tem 22 caracteres (letras, números, `_` ou `-`). Quando houver o argumento `develop`, use a API do ambiente de desenvolvimento; sem ele, use a API de produção. A Beta deve obter o número de origem real da mensagem e encaminhar `whatsapp`, `code` e `name` (se houver) para:
 
 - `POST /api/customers/verify-login` — roteia o código de login do cliente ou personal e retorna o nome registrado da conta autenticada;
 - ou `POST /api/trainers/verify-login` para um login exclusivo de personal.

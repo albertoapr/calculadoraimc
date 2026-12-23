@@ -261,7 +261,7 @@ export function useAuthentication(options: AuthenticationOptions) {
       window.location.hostname === 'develop.fitpeso.com.br' ||
       (window.location.hostname !== 'fitpeso.com.br' &&
         import.meta.env.VITE_FITPESO_BRANCH === 'develop')
-    const message = isDevelop ? `/login fitpeso develop ${code}` : `/login fitpeso ${code}`
+    const message = isDevelop ? `/login_fitpeso develop ${code}` : `/login_fitpeso ${code}`
     return 'https://wa.me/5521971118383?text=' + encodeURIComponent(message)
   }
 
