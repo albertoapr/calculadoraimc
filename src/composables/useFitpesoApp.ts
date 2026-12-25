@@ -1248,7 +1248,7 @@ export function useFitpesoApp() {
     clearPendingWhatsAppLogin()
     const identifier = contact.trim()
     stopCustomerVerification()
-    signupContact.value = identifier.includes('@') ? identifier : ''
+    signupContact.value = identifier
     loginIdentifier.value = signupContact.value
     emailLoginPending.value = false
     emailLoginError.value = ''
