@@ -96,7 +96,11 @@ export function useCustomerSignup(options: {
       verifiedPhone = whatsapp
       expiresAt = challenge.expiresAt * 1000
       customerVerificationCode.value = challenge.code
-      const message = 'Confirmar cadastro FitPeso ' + challenge.code + '\nWhatsApp: ' + whatsapp
+      const isDevelop = window.location.hostname === 'develop.fitpeso.com.br' ||
+        (window.location.hostname !== 'fitpeso.com.br' && import.meta.env.VITE_FITPESO_BRANCH === 'develop')
+      const message = options.personMode
+        ? (isDevelop ? '/personal develop ' : '/personal ') + challenge.code
+        : 'Confirmar cadastro FitPeso ' + challenge.code + '\nWhatsApp: ' + whatsapp
       customerVerificationLink.value = 'https://wa.me/5521971118383?text=' + encodeURIComponent(message)
       customerStatus.value = 'Envie a mensagem à Beta e volte a esta tela.'
       schedule(1500)
