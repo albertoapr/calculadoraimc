@@ -2,12 +2,34 @@
 import { useFitpesoContext } from '../../composables/fitpesoContext'
 import HomeHeader from '../layout/HomeHeader.vue'
 import { LEGAL_DOCUMENTS } from '../../../shared/legal-versions'
+import { normalizeContactIdentifier } from '../../utils/validation'
 const {
   theme, signupContact, customerStatus, setGoogleButtonContainer, googleProfileStatus,
   emailLoginPending, emailLoginSubmitting, emailLoginError,
   continuePersonEmailSignup, resetPersonEmailSignup, pollEmailLogin,
   goBackFromTitle, closeCustomerSignup,
+  customerForm, customerVerificationLink, customerPhoneVerified, customerVerificationChecking,
+  customerSubmitting, continueSignupContact, pollCustomerVerification, sendCustomerSignup,
+  changeSignupPhone,
 } = useFitpesoContext()
+
+async function continueSignup() {
+  if (emailLoginSubmitting.value || customerSubmitting.value || emailLoginPending.value || customerVerificationLink.value || customerPhoneVerified.value) return
+  emailLoginError.value = ''
+  customerStatus.value = ''
+  const contact = normalizeContactIdentifier(signupContact.value)
+  if (!contact) {
+    emailLoginError.value = 'Informe um WhatsApp válido com DDD ou um e-mail válido.'
+    return
+  }
+  signupContact.value = contact.value
+  if (contact.kind === 'email') {
+    await continuePersonEmailSignup()
+  } else {
+    customerForm.email = ''
+    await continueSignupContact()
+  }
+}
 </script>
 
 <template>
@@ -28,8 +50,8 @@ const {
       </h1>
     </header>
     <p v-if="customerStatus" class="status" role="status">{{ customerStatus }}</p>
-    <form v-show="!emailLoginPending" class="form login-step-form" @submit.prevent="continuePersonEmailSignup">
-      <p class="field-wide intro">Continue com sua conta Google ou outro e-mail para criar seu perfil na FitPeso.</p>
+    <form v-show="!emailLoginPending && !customerVerificationLink && !customerPhoneVerified" class="form login-step-form" @submit.prevent="continueSignup">
+      <p class="field-wide intro">Continue com sua conta Google ou informe seu WhatsApp ou e-mail para criar seu perfil na FitPeso.</p>
       <small class="field-wide">Consulte os <a :href="LEGAL_DOCUMENTS.terms" target="_blank" rel="noopener noreferrer">Termos de uso</a> e a <a :href="LEGAL_DOCUMENTS.privacy" target="_blank" rel="noopener noreferrer">Política de privacidade</a>. O aceite será solicitado após confirmar sua identidade, antes de criar seu perfil.</small>
       <div class="login-google-alternative field-wide">
         <div :ref="setGoogleButtonContainer" class="google-button-container"></div>
@@ -37,11 +59,11 @@ const {
         <span>ou</span>
       </div>
       <label class="field field-wide" for="signup-contact">
-        <span class="field-label">E-mail</span>
-        <input id="signup-contact" v-model="signupContact" name="email" type="email" autocomplete="email" maxlength="254" placeholder="voce@exemplo.com" required :disabled="emailLoginSubmitting" @input="emailLoginError = ''" />
+        <span class="field-label">WhatsApp ou e-mail</span>
+        <input id="signup-contact" v-model="signupContact" name="contact" type="text" autocomplete="username" maxlength="254" placeholder="(21) 99999-9999 ou voce@exemplo.com" required :disabled="emailLoginSubmitting || customerSubmitting" @input="emailLoginError = ''; customerStatus = ''" />
       </label>
-      <button class="primary-button field-wide" type="submit" :disabled="emailLoginSubmitting">
-        {{ emailLoginSubmitting ? 'Enviando confirmação…' : 'Continuar com e-mail' }}
+      <button class="primary-button field-wide" type="submit" :disabled="emailLoginSubmitting || customerSubmitting">
+        {{ emailLoginSubmitting || customerSubmitting ? 'Preparando confirmação…' : 'Continuar' }}
       </button>
     </form>
     <div v-if="emailLoginPending" class="customer-signup-confirmation" role="status" aria-live="polite">
@@ -50,6 +72,25 @@ const {
       <button class="secondary-button" type="button" @click="pollEmailLogin">Já confirmei meu e-mail</button>
       <button class="secondary-button" type="button" @click="resetPersonEmailSignup">Alterar e-mail</button>
     </div>
+    <div v-if="customerVerificationLink && !customerPhoneVerified" class="customer-signup-confirmation" role="status" aria-live="polite">
+      <h2>Confirme seu WhatsApp</h2>
+      <p>Envie a mensagem preparada à Beta pelo WhatsApp e retorne a esta tela. A confirmação será consultada automaticamente.</p>
+      <a class="primary-button customer-verification-link" :href="customerVerificationLink" target="_blank" rel="noopener noreferrer">Enviar mensagem pelo WhatsApp</a>
+      <button class="secondary-button" type="button" :disabled="customerVerificationChecking" @click="pollCustomerVerification">Já enviei a mensagem</button>
+      <button class="secondary-button" type="button" @click="changeSignupPhone">Alterar número</button>
+    </div>
+    <form v-if="customerPhoneVerified" class="form login-step-form" @submit.prevent="sendCustomerSignup">
+      <p class="field-wide">WhatsApp confirmado: <strong>{{ customerForm.whatsapp }}</strong></p>
+      <label class="field field-wide" for="customer-name">
+        <span class="field-label">Nome completo</span>
+        <input id="customer-name" v-model="customerForm.name" name="name" autocomplete="name" maxlength="80" required :disabled="customerSubmitting" />
+      </label>
+      <small class="field-wide">Consulte os <a :href="LEGAL_DOCUMENTS.terms" target="_blank" rel="noopener noreferrer">Termos de uso</a> e a <a :href="LEGAL_DOCUMENTS.privacy" target="_blank" rel="noopener noreferrer">Política de privacidade</a>. O aceite será solicitado antes de criar seu perfil.</small>
+      <button class="primary-button field-wide" type="submit" :disabled="customerSubmitting">
+        {{ customerSubmitting ? 'Concluindo cadastro…' : 'Concluir inscrição' }}
+      </button>
+      <button class="secondary-button field-wide" type="button" :disabled="customerSubmitting" @click="changeSignupPhone">Alterar número</button>
+    </form>
     <p v-if="emailLoginError" class="status" role="alert">{{ emailLoginError }}</p>
     <button class="back-button" type="button" @click="closeCustomerSignup">Início</button>
     <div
